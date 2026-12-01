@@ -473,9 +473,17 @@ class LedgerRepository {
   }) async {
     final delta = realBalance - appBalance;
     if (delta == 0) return null;
+    // More than the app knew of, in This month: no budget or pot is
+    // waiting for it, so it floats. Less comes out of This month.
+    final spending = await (db.select(
+      db.funds,
+    )..where((f) => f.kind.equalsValue(FundKind.spending))).getSingleOrNull();
+    final to = delta > 0 && pot.fund == spending?.id
+        ? (account: pot.account, fund: await unplannedFund())
+        : pot;
     return adjust(
       date,
-      pot,
+      to,
       delta,
       note: note ?? 'Matched to real balance (${formatTaka(delta, showPlus: true)})',
     );

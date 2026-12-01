@@ -155,6 +155,21 @@ void main() {
     );
   });
 
+  test('more in the bank than the app knew of goes to Floating', () async {
+    final bank = account('Bank');
+    final spending = ledger.fundBalance(fund('This month'));
+    await repo.matchBalance(
+      date: today,
+      pot: (account: bank, fund: fund('This month')),
+      appBalance: ledger.accountBalance(bank),
+      realBalance: ledger.accountBalance(bank) + taka(5),
+    );
+    await reload();
+    expect(ledger.fundBalance(fund('This month')), spending);
+    expect(ledger.unplannedMoney, taka(5));
+    expect(ledger.isBalanced, isTrue);
+  });
+
   group('closing a month', () {
     test('September waits to be closed, and closing carries forward', () async {
       expect(ledger.monthToClose(today), sep);

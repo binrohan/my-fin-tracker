@@ -368,6 +368,39 @@ class _MainCard extends ConsumerWidget {
         }
       }
     }
+    // Money in This month that no budget needs (e.g. last month's
+    // carry): it belongs in Floating, where nothing is planned for it.
+    final extra = ledger.summary(period).unplanned;
+    if (extra > 0) {
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(
+            spacing: 6,
+            children: [
+              Expanded(
+                child: Text(
+                  'Not in any budget',
+                  style: TextStyle(color: on, fontWeight: FontWeight.w600),
+                ),
+              ),
+              Text(formatTaka(extra), style: TextStyle(color: soft)),
+              InkWell(
+                onTap: () => _extraToFloating(context, ref, extra),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: on.withValues(alpha: .2),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text('To Floating', style: TextStyle(color: on, fontSize: 12)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     rows.add(
       Align(
         alignment: Alignment.centerLeft,
@@ -379,6 +412,38 @@ class _MainCard extends ConsumerWidget {
       ),
     );
     return rows;
+  }
+
+  /// Moves This month money no budget needs to Floating (money nothing is
+  /// planned for), from the accounts holding This month money, biggest
+  /// first. From Floating it can go to a pot.
+  Future<void> _extraToFloating(BuildContext context, WidgetRef ref, Poisha extra) async {
+    final repo = ref.read(repositoryProvider);
+    final today = ref.read(todayProvider);
+    final spending = ledger.spendingFund.id;
+    final floating = await repo.unplannedFund();
+    final accounts =
+        ledger
+            .accountsOfType((t) => t.isLiquid)
+            .where((a) => ledger.cell(a.id, spending) > 0)
+            .toList()
+          ..sort((a, b) => ledger.cell(b.id, spending).compareTo(ledger.cell(a.id, spending)));
+    var left = extra;
+    for (final a in accounts) {
+      if (left <= 0) break;
+      final cell = ledger.cell(a.id, spending);
+      final part = cell < left ? cell : left;
+      await repo.move(
+        today,
+        part,
+        from: (account: a.id, fund: spending),
+        to: (account: a.id, fund: floating),
+        note: 'Not in any budget',
+      );
+      left -= part;
+    }
+    if (!context.mounted) return;
+    showSnack(context, '${formatTaka(extra - left)} moved to Floating');
   }
 }
 

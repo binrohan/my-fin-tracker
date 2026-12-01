@@ -233,4 +233,26 @@ void main() {
     expect(find.textContaining('From This month', findRichText: true), findsOneWidget);
     expect(find.text(formatTaka(total)), findsWidgets);
   });
+
+  testWidgets('money no budget needs: Not in any budget → To Floating', (tester) async {
+    // Last month's carry, or a refund of an unbudgeted spend: more in This
+    // month than the budgets need.
+    final before = await tester.runAsync(() => Ledger.load(db));
+    final extra = before!.summary(const Period(2026, 10)).unplanned;
+    expect(extra, greaterThan(0), reason: 'the sample carries money into October');
+    await pump(tester, settings: {homeCollapsedSetting: 'breakdown+'});
+    final row = find.text('To Floating');
+    await tester.scrollUntilVisible(row, 200);
+    expect(find.text('Not in any budget'), findsOneWidget);
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(row);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pumpAndSettle();
+    final after = await tester.runAsync(() => Ledger.load(db));
+    expect(after!.summary(const Period(2026, 10)).unplanned, 0);
+    expect(after.unplannedMoney, extra);
+  });
 }

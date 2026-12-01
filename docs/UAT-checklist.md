@@ -312,6 +312,12 @@ Needs the Google Cloud setup done first (see docs/ai/status.md).
 - [ ] Late December (salary for January): Record Salary → turn **Split as planned, now** off with *Held for January* → **Fill pots on 1 January** shows on, with the pots' total. Record. Nothing goes to pots yet; Home has no fill-pots reminder.
 - [ ] On 1 January, open the app: a message "Salary split as planned: ৳… to your pots", then "January 2027: ৳… income released". Pots filled, dated 1 January.
 
+## 32. New in 1.10.1: money not in a budget or pot goes to Floating
+
+- [ ] Home → **Budget by category**: last line **Not in any budget ৳5** (the 30 Nov bank match). Tap **To Floating**: the line goes away, Left to spend ৳52,000, Floating ৳5.
+- [ ] Save → Floating → **Move to a pot** → ৳5 to a pot of your choice.
+- [ ] Next Match balance with *more* in the bank than the app: the difference shows in Floating, not This month. With less: This month goes down, as before.
+
 ## Issues
 
 | # | Section | What I did | Expected | What happened |

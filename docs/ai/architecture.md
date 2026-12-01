@@ -84,6 +84,9 @@
   `ledger.potsToFill(today)`: the month's salary (parked last month or received this month) has
   no `salaryPlanNote` move since it arrived and no `pots_filled_<month>` → Needs attention
   "Fill your pots as planned" → `repo.fillPots` (applyAllocation from This month) / `skipFillPots`.
+- `matchBalance` (1.10.1): a positive difference on (account, This month) goes to (account,
+  Floating); negative stays on the pot given. Home breakdown "Not in any budget" = `summary.unplanned`,
+  To Floating = moves from This month per account, biggest first, note 'Not in any budget'.
 - `ledger.spentByFund(p)`: expense postings by fund (Home "Spent in <month>"); refunds count.
   Plan screen saves to `allocation_plan@<next month>`; its budgets apply from next month.
 - Refund = an expense entry with a **negative** amount (`repo.refund`), same category/tracker.

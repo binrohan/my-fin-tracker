@@ -1,6 +1,12 @@
 # Status (update when it changes)
 
-- Current version: **1.10.0** (schema 9). 1.10.0 (owner's month-end, 2026-12-01): Floating screen →
+- Current version: **1.10.1** (schema 9). 1.10.1: owner's rule (2026-12-01): "anything not in a
+  budget and not in a pot should be Floating". Match balance surplus in This month → Floating
+  (shortfall still from This month); Home budget breakdown shows "Not in any budget" (summary
+  `unplanned` > 0) with one-tap To Floating. Not automatic: month-end carry still stays in This
+  month unless moved (1.6.0 decision; ask the owner before sweeping it automatically). Owner's
+  ৳5 = the 30 Nov statement match. Owner filled December's pots (৳50,902) and moved WPPF ৳9,389
+  to Baby And Akika; checked in the 1 Dec 14:34 backup. 1.10.0 (owner's month-end, 2026-12-01): Floating screen →
   Move to a pot; a salary parked with the split off fills its pots on the 1st ("Fill pots on 1 X",
   on by default) and Needs attention offers "Fill your pots as planned" when a month's salary was
   never split (owner's December: salary ৳94,912 + bonus ৳7,990 parked whole by 1.9.1, split marked
