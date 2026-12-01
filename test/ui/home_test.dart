@@ -220,4 +220,17 @@ void main() {
     );
     expect(find.text('Other income'), findsNothing, reason: 'not a row of the sum');
   });
+
+  testWidgets('Spent in October: total and where it came from', (tester) async {
+    await pump(tester);
+    final ledger = await tester.runAsync(() => Ledger.load(db));
+    final byFund = ledger!.spentByFund(const Period(2026, 10));
+    final total = byFund.values.fold<int>(0, (t, v) => t + v);
+    final title = find.text('SPENT IN OCTOBER');
+    await tester.scrollUntilVisible(title, 300);
+    expect(title, findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Total spent'), 200);
+    expect(find.textContaining('From This month', findRichText: true), findsOneWidget);
+    expect(find.text(formatTaka(total)), findsWidgets);
+  });
 }

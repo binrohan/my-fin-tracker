@@ -76,6 +76,15 @@
   split_on_release_<month> == 'true' (old data). 'done' = split handled.
   `splitHeldSalary` (run on app start) splits a salary parked whole by versions ≤ 1.4.3, for this
   month or last month if not released yet. Editing an income never splits again.
+  1.10.0: the key constants live in ledger.dart (`splitOnReleaseKey`, `splitDone`, `splitOnFirst`).
+  Parking the main income with the split off sets `on_first` ("Fill pots on the 1st") or `done` +
+  `pots_filled_<month>`=skipped; other incomes never touch the key. `LedgerRepository.splitDue`
+  decides when the catch-up runs (`on_first` only once the 1st has come, with `planFor` that month,
+  moves dated the 1st). `releaseDue` subtracts every outflow from the held pot since the 1st.
+  `ledger.potsToFill(today)`: the month's salary (parked last month or received this month) has
+  no `salaryPlanNote` move since it arrived and no `pots_filled_<month>` → Needs attention
+  "Fill your pots as planned" → `repo.fillPots` (applyAllocation from This month) / `skipFillPots`.
+- `ledger.spentByFund(p)`: expense postings by fund (Home "Spent in <month>"); refunds count.
   Plan screen saves to `allocation_plan@<next month>`; its budgets apply from next month.
 - Refund = an expense entry with a **negative** amount (`repo.refund`), same category/tracker.
 
@@ -83,7 +92,7 @@
 allocation_plan(@YYYY-MM), tax_rules, tax_inputs_<year>, income_tax_types, zakat_inputs,
 borrow_charge_bp, month_leftover, app_lock, insights_off, home_collapsed, sms_on, sms_since,
 sms_handled, sms_senders, last_backup_at, last_auto_backup_at, auto_backup_off,
-split_on_release_<YYYY-MM>, month_snapshot_<YYYY-MM>, archived_from_<categoryId> (YYYY-MM: an archived category still
+split_on_release_<YYYY-MM> (true/done/on_first), pots_filled_<YYYY-MM> (done/skipped), month_snapshot_<YYYY-MM>, archived_from_<categoryId> (YYYY-MM: an archived category still
 counts before that month, `ledger.archivedIn`; missing = archived before 1.7.1, hidden always), theme_mode, theme_palette, theme_pure_black.
 
 ## Google Drive backup (lib/data/drive_backup.dart, lib/app/google_drive.dart)

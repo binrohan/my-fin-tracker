@@ -36,6 +36,9 @@ class _RecordIncomeSheetState extends ConsumerState<_RecordIncomeSheet> {
   late DateTime _date = ref.read(todayProvider);
   bool _split = true;
 
+  /// Parked without the split now: fill the pots on the 1st instead.
+  bool _fillOnFirst = true;
+
   /// Where the money (or, after the split, its spending part) goes.
   late IncomeTo _to = widget.source.forNextMonth ? IncomeTo.nextMonth : IncomeTo.spending;
   int? _pot;
@@ -146,6 +149,18 @@ class _RecordIncomeSheetState extends ConsumerState<_RecordIncomeSheet> {
                 }),
           ],
         ),
+        if (offersSplit && !_split && _to == IncomeTo.nextMonth)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text('Fill pots on 1 $nextName'),
+            subtitle: Text(
+              _fillOnFirst
+                  ? '${formatTaka(plan.total)} goes to your pots from the held money on the 1st'
+                  : 'Your pots get nothing from this ${name.toLowerCase()}',
+            ),
+            value: _fillOnFirst,
+            onChanged: (v) => setState(() => _fillOnFirst = v),
+          ),
         if (amount > 0)
           Container(
             padding: const EdgeInsets.all(12),
@@ -174,6 +189,7 @@ class _RecordIncomeSheetState extends ConsumerState<_RecordIncomeSheet> {
                         to: (splitting && _to == IncomeTo.pot) ? IncomeTo.spending : _to,
                         potFund: _pot,
                         split: splitting ? plan : null,
+                        fillOnFirst: offersSplit && !_split && _fillOnFirst,
                       );
                   if (!context.mounted) return;
                   Navigator.pop(context);

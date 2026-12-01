@@ -5,6 +5,7 @@ import '../core/period.dart';
 import '../ledger/allocation.dart';
 import '../ledger/enums.dart';
 import '../ledger/ledger.dart';
+import '../ledger/ledger.dart' as ledger_split show splitDone, splitOnFirst, splitOnReleaseKey;
 import 'database.dart';
 
 /// One side of a posting: an (account, fund) pair.
@@ -448,7 +449,7 @@ class LedgerRepository {
             item.amount,
             from: from,
             to: (account: item.accountId ?? from.account, fund: item.fundId),
-            note: 'Salary plan',
+            note: salaryPlanNote,
           );
         }
       });
@@ -671,7 +672,7 @@ class LedgerRepository {
         );
   }
 
-  static String splitOnReleaseKey(Period month) => 'split_on_release_$month';
+  static String splitOnReleaseKey(Period month) => ledger_split.splitOnReleaseKey(month);
 
   /// The "Floating" pot: money nothing is planned for yet, not tied to a
   /// month. Created on first use.
@@ -692,6 +693,8 @@ class LedgerRepository {
   /// - without, the whole amount goes to [to].
   /// [to] is Spending (spend now), the next-month pot (parked for next
   /// month), Unplanned, or a savings pot or goal ([potFund]).
+  /// A main income parked without [split] fills the pots on the 1st when
+  /// [fillOnFirst]; otherwise its pots are left alone.
   Future<int> receiveIncome(
     DateTime date,
     Poisha amount, {
@@ -700,9 +703,11 @@ class LedgerRepository {
     required IncomeTo to,
     int? potFund,
     AllocationPlan? split,
+    bool fillOnFirst = false,
     String note = '',
   }) => db.transaction(() async {
     final ledger = await Ledger.load(db);
+    final main = categoryId == ledger.latestPlan.categoryId && !ledger.latestPlan.isEmpty;
     final target = switch (to) {
       IncomeTo.spending => ledger.spendingFund.id,
       IncomeTo.nextMonth => await nextMonthFund(),
@@ -719,9 +724,13 @@ class LedgerRepository {
     if (split != null && !split.isEmpty) {
       await _splitAsPlanned(date, amount, split, (account: account, fund: target));
     }
-    // Split already done (or not wanted): nothing to do when it is released.
-    if (to == IncomeTo.nextMonth) {
-      await setSetting(splitOnReleaseKey(Period.of(date).next), splitDone);
+    // The main income parked: split now, on the 1st, or not at all. Other
+    // incomes leave the main income's choice alone.
+    if (to == IncomeTo.nextMonth && main) {
+      final next = Period.of(date).next;
+      final later = split == null && fillOnFirst;
+      await setSetting(splitOnReleaseKey(next), later ? ledger_split.splitOnFirst : splitDone);
+      if (split == null && !fillOnFirst) await setSetting(potsFilledKey(next), 'skipped');
     }
     return id;
   });
@@ -745,7 +754,7 @@ class LedgerRepository {
         part,
         from: from,
         to: (account: item.accountId ?? from.account, fund: item.fundId),
-        note: 'Salary plan',
+        note: salaryPlanNote,
       );
       left -= part;
       setAside += part;
@@ -765,7 +774,7 @@ class LedgerRepository {
   }
 
   /// Marks that a month's parked income needs no split on release.
-  static const splitDone = 'done';
+  static const splitDone = ledger_split.splitDone;
 
   /// Catch-up for a salary recorded under the old rules (held whole for
   /// next month, its split left for the 1st, or switched off by recording
@@ -776,13 +785,16 @@ class LedgerRepository {
   Future<({Poisha setAside, Poisha unplanned})?> splitHeldSalary(DateTime today) => db.transaction(
     () async {
       final ledger = await Ledger.load(db);
-      final plan = ledger.latestPlan;
       final fund = ledger.nextMonthFund;
-      if (fund == null || plan.isEmpty) return null;
+      if (fund == null) return null;
       final now = Period.of(today);
       for (final month in [now, now.previous]) {
+        if (!splitDue(ledger, month, today)) continue;
         final key = splitOnReleaseKey(month.next);
-        if (ledger.settings[key] == splitDone) continue;
+        final onFirst = ledger.splitOnRelease(month.next) == ledger_split.splitOnFirst;
+        // Filled on the 1st: with that month's plan, dated the 1st.
+        final plan = onFirst ? ledger.planFor(month.next) : ledger.latestPlan;
+        if (plan.isEmpty) continue;
         final held = ledger
             .heldIncomes(month)
             .where((e) => e.categoryId == plan.categoryId)
@@ -796,7 +808,7 @@ class LedgerRepository {
           continue;
         }
         final result = await _splitAsPlanned(
-          today,
+          onFirst ? month.next.start : today,
           held.amount < parked ? held.amount : parked,
           plan,
           (account: account, fund: fund.id),
@@ -807,6 +819,32 @@ class LedgerRepository {
       return null;
     },
   );
+
+  /// Whether the salary parked in [month] for the month after still waits
+  /// for its split: held by an old version (split now), or set to fill the
+  /// pots on the 1st and the 1st has come.
+  static bool splitDue(Ledger ledger, Period month, DateTime today) {
+    final value = ledger.splitOnRelease(month.next);
+    if (value == splitDone) return false;
+    if (value == ledger_split.splitOnFirst && Period.of(today).compareTo(month.next) < 0) {
+      return false;
+    }
+    final plan = value == ledger_split.splitOnFirst
+        ? ledger.planFor(month.next)
+        : ledger.latestPlan;
+    return ledger.heldIncomes(month).any((e) => e.categoryId == plan.categoryId);
+  }
+
+  /// Fills the plan's pots for a month by hand (Home → Fill pots as
+  /// planned), from [from], dated [date].
+  Future<void> fillPots(Period month, AllocationPlan plan, DateTime date, Pot from) =>
+      db.transaction(() async {
+        await applyAllocation(plan, date, from);
+        await setSetting(potsFilledKey(month), 'done');
+      });
+
+  /// Not filling the plan's pots this month: stop asking.
+  Future<void> skipFillPots(Period month) => setSetting(potsFilledKey(month), 'skipped');
 
   /// Income received now to spend next month: held in "For next month" in
   /// [account] until the 1st. [setAsideOnRelease] decides whether the

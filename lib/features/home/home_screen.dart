@@ -18,6 +18,7 @@ import '../../ledger/reminders.dart';
 import '../investments/investments_screen.dart';
 import '../loans/loans_screen.dart';
 import '../more/backup_screen.dart';
+import '../plan/fill_pots_sheet.dart';
 import '../plan/record_income_sheet.dart';
 import '../quick_add/quick_add_sheet.dart';
 import '../setup/starting_balances_screen.dart';
@@ -95,6 +96,7 @@ class HomeScreen extends ConsumerWidget {
                 today: today,
               ),
             _BillsToPay(ledger: ledger, period: period, fold: fold),
+            _Spent(ledger: ledger, period: period, fold: fold),
             _History(ledger: ledger, fold: fold),
             _WhereItIs(ledger: ledger, fold: fold),
             _WhatItsFor(ledger: ledger, summary: s),
@@ -485,6 +487,49 @@ class _BillsToPay extends ConsumerWidget {
   }
 }
 
+/// What was spent this month in all, and which pots it came from: This
+/// month (the sections) or a savings pot or goal used directly.
+class _Spent extends StatelessWidget {
+  const _Spent({required this.ledger, required this.period, required this.fold});
+
+  final Ledger ledger;
+  final Period period;
+  final _Fold fold;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = StatusColors.of(context);
+    final spending = ledger.spendingFund.id;
+    final byFund = ledger.spentByFund(period);
+    final total = byFund.values.fold<Poisha>(0, (t, v) => t + v);
+    final lastMonth = ledger.spentByFund(period.previous).values.fold<Poisha>(0, (t, v) => t + v);
+    // This month first, then the pots, biggest first.
+    final pots = byFund.entries.where((e) => e.key != spending).toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    return CollapsibleCard(
+      title: 'Spent in ${period.label.split(' ').first}',
+      collapsed: fold('spent'),
+      onToggle: () => fold.toggle('spent'),
+      summary: Money(total),
+      children: [
+        if (total == 0 && byFund.isEmpty)
+          Text('Nothing spent yet this month.', style: TextStyle(color: status.muted))
+        else ...[
+          if (byFund[spending] case final fromMonth?)
+            AmountRow('From This month', fromMonth, detail: 'your sections'),
+          for (final p in pots) AmountRow('From ${ledger.funds[p.key]?.name ?? 'a pot'}', p.value),
+          AmountRow('Total spent', total, total: true),
+        ],
+        if (lastMonth != 0)
+          Text(
+            '${period.previous.label.split(' ').first}: ${formatTaka(lastMonth)} in all',
+            style: TextStyle(color: status.muted, fontSize: 13),
+          ),
+      ],
+    );
+  }
+}
+
 /// Bank, cash and wallets.
 class _WhereItIs extends StatelessWidget {
   const _WhereItIs({required this.ledger, required this.fold});
@@ -650,6 +695,7 @@ class _NeedsAttention extends StatelessWidget {
         context,
         ledger.incomesDue(today).firstWhere((i) => i.categoryId == r.id),
       ),
+      ReminderKind.fillPots => showFillPots(context),
       ReminderKind.bill || ReminderKind.slot => context.go('/spend'),
       ReminderKind.loanOverdue ||
       ReminderKind.loanLong => openScreen(context, LoanScreen(loanId: r.id!)),
@@ -658,6 +704,7 @@ class _NeedsAttention extends StatelessWidget {
     };
     IconData icon(ReminderKind k) => switch (k) {
       ReminderKind.income => Icons.savings_outlined,
+      ReminderKind.fillPots => Icons.call_split,
       ReminderKind.bill => Icons.receipt_long_outlined,
       ReminderKind.slot => Icons.event_outlined,
       ReminderKind.loanOverdue || ReminderKind.loanLong => Icons.handshake_outlined,

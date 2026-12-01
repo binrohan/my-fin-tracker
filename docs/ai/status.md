@@ -1,6 +1,12 @@
 # Status (update when it changes)
 
-- Current version: **1.9.1** (schema 9). 1.9.1: archived/split categories stay in Quick add,
+- Current version: **1.10.0** (schema 9). 1.10.0 (owner's month-end, 2026-12-01): Floating screen →
+  Move to a pot; a salary parked with the split off fills its pots on the 1st ("Fill pots on 1 X",
+  on by default) and Needs attention offers "Fill your pots as planned" when a month's salary was
+  never split (owner's December: salary ৳94,912 + bonus ৳7,990 parked whole by 1.9.1, split marked
+  done, pots empty; checked against the 30 Nov production auto backup); Home "Spent in <month>"
+  card (expenses by pot). Release now counts any money taken out of the held pot since the 1st
+  (the old catch-up on the 1st would have released too much). 1.9.1: archived/split categories stay in Quick add,
   buy-from-goal and loan repay-from-budget until the month ends (owner chose this 2026-11-17,
   replacing 1.7.1's "hidden from quick add at once"). 1.9.0: Bills to pay → Pay into a pot (counts as
   paid, money kept in the pot in any account, e.g. bank money put aside as cash); moves tied to a

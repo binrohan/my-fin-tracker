@@ -302,6 +302,16 @@ Needs the Google Cloud setup done first (see docs/ai/status.md).
 
 ---
 
+## 31. New in 1.10.0: Floating to a pot; pots on the 1st; Spent this month
+
+- [ ] Before installing (production): nothing to note; the 30 Nov backup is on the phone.
+- [ ] After installing and opening: December's held money (৳1,02,902) is in This month, as before.
+- [ ] Home → Needs attention → **Fill your pots as planned** (December plan: ৳50,902 to 5 pots). Tap it: Monthly Savings ৳40,000, Baby And Akika ৳7,990, Tax ৳1,000, Zakat ৳1,000, Korbani ৳912; Left in This month about ৳53,000. Tap **Fill pots ৳50,902**: the pots go up, This month goes down, the reminder goes away.
+- [ ] Savings → **Floating** → **Move to a pot**: pick a pot under To, amount ৳9,389 (or part of it) → Move. Floating goes down, the pot goes up; total money unchanged.
+- [ ] Home → **Spent in December**: total; *From This month*, and a line for each pot spent from directly; "November: ৳… in all" below.
+- [ ] Late December (salary for January): Record Salary → turn **Split as planned, now** off with *Held for January* → **Fill pots on 1 January** shows on, with the pots' total. Record. Nothing goes to pots yet; Home has no fill-pots reminder.
+- [ ] On 1 January, open the app: a message "Salary split as planned: ৳… to your pots", then "January 2027: ৳… income released". Pots filled, dated 1 January.
+
 ## Issues
 
 | # | Section | What I did | Expected | What happened |

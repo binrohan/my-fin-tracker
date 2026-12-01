@@ -10,6 +10,22 @@ import '../data/default_data.dart';
 import 'allocation.dart';
 import 'enums.dart';
 
+/// What happens to the split of a salary parked for a month (see
+/// [Ledger.splitOnRelease]).
+String splitOnReleaseKey(Period month) => 'split_on_release_$month';
+
+/// The split was done when the salary arrived, or is not wanted.
+const splitDone = 'done';
+
+/// Fill the plan's pots on the 1st, from the parked salary.
+const splitOnFirst = 'on_first';
+
+/// Set when the plan's pots of a month were filled or skipped by hand.
+String potsFilledKey(Period month) => 'pots_filled_$month';
+
+/// Note on the moves that fill the plan's pots.
+const salaryPlanNote = 'Salary plan';
+
 /// A posting together with the entry it belongs to.
 class PostingLine {
   const PostingLine({
@@ -1056,14 +1072,71 @@ class Ledger {
     final result = <({int account, Poisha amount})>[];
     for (final a in accountsOfType((t) => t.isLiquid)) {
       final heldBefore = cell(a.id, fund.id, before: month.start);
-      final releasedSince = _sum(
-        _between(
-          from: month.start,
-        ).where((l) => l.accountId == a.id && l.fundId == fund.id && l.type == EntryType.release),
+      // Released, or put in pots on the 1st (the plan's split): money taken
+      // out since the 1st. Money parked since is for next month.
+      final outSince = _sum(
+        _between(from: month.start)
+            .where((l) => l.accountId == a.id && l.fundId == fund.id && l.amount < 0),
       );
-      final due = heldBefore + releasedSince; // releases are negative here
+      final due = heldBefore + outSince; // outflows are negative here
       if (due > 0) result.add((account: a.id, amount: due));
     }
+    return result;
+  }
+
+  /// What happens to the plan's split of a salary parked for month [p]:
+  /// [splitDone] (done, or not wanted), [splitOnFirst] (fill the pots on the
+  /// 1st of [p]) or 'true' (old data: split when released).
+  String? splitOnRelease(Period p) => settings[splitOnReleaseKey(p)];
+
+  /// The plan's pots not filled yet for [today]'s month: the salary that
+  /// pays for the month (parked last month, or received this month) is
+  /// there, but no "Salary plan" move was made from it, and the pots were
+  /// not filled or skipped by hand. Null when there is nothing to do.
+  ({Entry income, AllocationPlan plan, ({int account, int fund}) from})? potsToFill(
+    DateTime today,
+  ) {
+    final p = Period.of(today);
+    if (settings[potsFilledKey(p)] != null) return null;
+    final plan = planFor(p);
+    if (plan.isEmpty || plan.categoryId == null) return null;
+    // Left for the app to do on the 1st.
+    if (splitOnRelease(p) == splitOnFirst) return null;
+    final held = heldIncomes(p.previous).where((e) => e.categoryId == plan.categoryId);
+    final now = heldIncomes(p).map((e) => e.id).toSet();
+    final income =
+        held.lastOrNull ??
+        entries
+            .where(
+              (e) =>
+                  e.type == EntryType.income &&
+                  e.categoryId == plan.categoryId &&
+                  p.contains(e.date) &&
+                  !now.contains(e.id),
+            )
+            .lastOrNull;
+    if (income == null) return null;
+    final split = entries.any(
+      (e) =>
+          e.type == EntryType.move &&
+          e.note == salaryPlanNote &&
+          !e.date.isBefore(dateOnly(income.date)) &&
+          e.date.isBefore(p.end),
+    );
+    if (split) return null;
+    final account = postingsOf(income.id).first.accountId;
+    return (income: income, plan: plan, from: (account: account, fund: spendingFund.id));
+  }
+
+  /// What was spent in month [p], by the pot it came from (This month,
+  /// a savings pot, a goal…). Refunds count against it.
+  Map<int, Poisha> spentByFund(Period p) {
+    final result = <int, Poisha>{};
+    for (final l in _between(from: p.start, before: p.end)) {
+      if (l.type != EntryType.expense) continue;
+      result[l.fundId] = (result[l.fundId] ?? 0) - l.amount;
+    }
+    result.removeWhere((_, v) => v == 0);
     return result;
   }
 

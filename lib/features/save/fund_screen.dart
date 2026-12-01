@@ -102,6 +102,33 @@ class FundScreen extends ConsumerWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  // Floating money given a purpose: into a savings pot or goal.
+                  if (fund.kind == FundKind.unplanned)
+                    FilledButton.icon(
+                      icon: const Icon(Icons.savings_outlined),
+                      label: const Text('Move to a pot'),
+                      onPressed: total <= 0
+                          ? null
+                          : () {
+                              final target = [
+                                ...ledger.fundsOfKind(FundKind.savings),
+                                ...ledger
+                                    .fundsOfKind(FundKind.goal)
+                                    .where((f) => f.achievedAt == null),
+                              ].where((f) => !f.archived).firstOrNull;
+                              showMoveSheet(
+                                context,
+                                title: 'Move Floating to a pot',
+                                hint:
+                                    'Pick the pot under To; change the amount to move part of it.',
+                                from: (account: source, fund: fund.id),
+                                to: (account: source, fund: target?.id ?? fund.id),
+                                lockFrom: false,
+                                action: 'Move',
+                                suggested: ledger.cell(source, fund.id),
+                              );
+                            },
+                    ),
                   if (fund.kind != FundKind.unplanned)
                     FilledButton.icon(
                       icon: const Icon(Icons.add),

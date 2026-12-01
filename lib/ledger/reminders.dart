@@ -3,7 +3,7 @@ import '../core/period.dart';
 import 'enums.dart';
 import 'ledger.dart';
 
-enum ReminderKind { income, bill, slot, loanOverdue, loanLong, maturity, backup }
+enum ReminderKind { income, fillPots, bill, slot, loanOverdue, loanLong, maturity, backup }
 
 /// Something that needs your attention, worst first.
 class Reminder {
@@ -50,6 +50,20 @@ List<Reminder> remindersFor(Ledger ledger, DateTime today, {int billDays = 3}) {
             '${formatTaka(income.amount)}${where == null ? '' : ' in $where'} · tap to record',
         urgent: false,
         id: income.categoryId,
+      ),
+    );
+  }
+
+  if (ledger.potsToFill(day) case final fill?) {
+    final count = fill.plan.items.length;
+    list.add(
+      Reminder(
+        kind: ReminderKind.fillPots,
+        title: 'Fill your pots as planned',
+        detail:
+            '${period.label.split(' ').first} plan: ${formatTaka(fill.plan.total)} to '
+            '$count ${count == 1 ? 'pot' : 'pots'} · tap to fill',
+        urgent: false,
       ),
     );
   }

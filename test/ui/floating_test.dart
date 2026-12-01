@@ -97,4 +97,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('TO SECTION'), findsOneWidget);
   });
+
+  testWidgets('Floating: Move to a pot moves it into the pot picked', (tester) async {
+    await tester.runAsync(() async {
+      final l = await Ledger.load(db);
+      await LedgerRepository(db).receiveIncome(
+        DateTime(2026, 10, 7),
+        taka(9389),
+        categoryId: l.categories.values.firstWhere((c) => c.name == 'Bonus').id,
+        account: l.accounts.values.firstWhere((a) => a.name == 'Bank').id,
+        to: IncomeTo.unplanned,
+      );
+    });
+    final before = await tester.runAsync(() => Ledger.load(db));
+    final savings = before!.funds.values.firstWhere((f) => f.name == 'Monthly Savings').id;
+    final had = before.fundBalance(savings);
+    await pump(tester, const Scaffold(body: SaveScreen()));
+    await tester.tap(find.textContaining('Floating', findRichText: true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Move to a pot'));
+    await tester.pumpAndSettle();
+    expect(find.text('Move Floating to a pot'), findsOneWidget);
+    final move = find.text('Move ৳9,389');
+    await tester.ensureVisible(move);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(move);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pumpAndSettle();
+    final after = await tester.runAsync(() => Ledger.load(db));
+    expect(after!.unplannedMoney, 0);
+    expect(after.fundBalance(savings), had + taka(9389));
+  });
 }
