@@ -10,13 +10,12 @@ import 'package:quick_actions/quick_actions.dart';
 import '../core/money.dart';
 import '../core/period.dart';
 import '../data/auto_backup.dart';
-import '../data/drive_backup.dart';
 import '../data/ledger_repository.dart';
 import '../features/quick_add/quick_add_sheet.dart';
 import '../ledger/free_to_spend.dart';
 import '../ledger/ledger.dart';
 import '../ledger/sms.dart';
-import 'google_drive.dart';
+import 'cloud.dart';
 import 'providers.dart';
 import 'router.dart';
 import 'theme.dart';
@@ -31,7 +30,7 @@ const _freeWidgetClass = 'com.myfin.my_fin_tracker.FreeToSpendWidget';
 const _glanceWidgetClass = 'com.myfin.my_fin_tracker.MonthGlanceWidget';
 
 /// Everything that connects the app to the phone: the fingerprint lock,
-/// the app-icon shortcut, the home-screen widget and the weekly backup.
+/// the app-icon shortcut, the home-screen widget, the weekly backup and cloud sync.
 class AppIntegrations extends ConsumerStatefulWidget {
   const AppIntegrations({super.key, required this.child});
 
@@ -110,7 +109,9 @@ class _AppIntegrationsState extends ConsumerState<AppIntegrations> with WidgetsB
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
       _pausedAt = DateTime.now();
+      ref.read(cloudSyncProvider.notifier).paused();
     } else if (state == AppLifecycleState.resumed) {
+      ref.read(cloudSyncProvider.notifier).resumed();
       final ledger = ref.read(ledgerProvider).value;
       if (ledger != null) _releaseIfDue(ledger);
       // New bank or bKash messages may have arrived.
@@ -165,6 +166,20 @@ class _AppIntegrationsState extends ConsumerState<AppIntegrations> with WidgetsB
     if (!_backupChecked) {
       _backupChecked = true;
       _autoBackup(ledger);
+      _startCloud();
+    } else {
+      ref.read(cloudSyncProvider.notifier).changed();
+    }
+  }
+
+  /// Reads the cloud settings and syncs once at start.
+  Future<void> _startCloud() async {
+    try {
+      final cloud = ref.read(cloudSyncProvider.notifier);
+      await cloud.load();
+      await cloud.syncNow();
+    } catch (_) {
+      // Shown on Backup & restore; never stops the app.
     }
   }
 
@@ -183,8 +198,6 @@ class _AppIntegrationsState extends ConsumerState<AppIntegrations> with WidgetsB
       _snapshotting = false;
     }
   }
-
-  bool _uploading = false;
 
   /// On or after the 1st, income held for this month is released into
   /// Spending (and the plan's split runs). Safe to call often: the
@@ -247,40 +260,6 @@ class _AppIntegrationsState extends ConsumerState<AppIntegrations> with WidgetsB
     } catch (_) {
       // A failed automatic backup must never stop the app; the backup
       // reminder on Home stays until one succeeds.
-    }
-    await _driveBackup(ledger);
-  }
-
-  /// The weekly encrypted copy on Google Drive, when it is on. Never asks
-  /// anything: if Drive needs you again, Backup & restore says so.
-  Future<void> _driveBackup(Ledger ledger) async {
-    if (_uploading || !DriveBackup.isDue(ledger.settings, DateTime.now())) return;
-    _uploading = true;
-    final repo = ref.read(repositoryProvider);
-    try {
-      final key = await DriveKeyStore.read();
-      final token = await driveAccessToken(interactive: false);
-      if (key == null || token == null) {
-        await repo.setSetting(
-          driveBackupErrorSetting,
-          'Connect Google Drive again to keep backing up.',
-        );
-        return;
-      }
-      await DriveBackup(
-        ref.read(databaseProvider),
-        GoogleDriveStore(token),
-        receipts: await ref.read(receiptStoreProvider.future),
-      ).upload(key);
-    } on DriveAuthException {
-      await repo.setSetting(
-        driveBackupErrorSetting,
-        'Connect Google Drive again to keep backing up.',
-      );
-    } catch (_) {
-      // No network or Drive busy: tried again on the next start.
-    } finally {
-      _uploading = false;
     }
   }
 

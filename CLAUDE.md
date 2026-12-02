@@ -9,6 +9,8 @@ Owner: Rohan BK. Currency ৳ BDT, lakh grouping (1,23,456). Months start on the
 - **Real data lives on the phone** in BOTH apps (`com.myfin.my_fin_tracker` = "My Fin Tracker",
   `com.myfin.my_fin_tracker.dev` = "My Fin (dev)"). Never uninstall, load example data, reset,
   or write their databases. Update only with `adb install -r`.
+- From 1.11.0 the owner's **Supabase project holds a copy of the real data** (schema `myfin`,
+  bucket `myfin-files`). Never connect to it from tests or scripts, or change it, without asking.
 - Before installing: run `tool/dev_db_count.sh before` and check it printed rows; after: `after` + diff.
 - Push to GitHub after each commit without asking (owner's standing OK, 2026-11-09); see
   `docs/ai/workflow.md` for how. Still ask before changing the phone (other than the usual
@@ -28,7 +30,9 @@ Build uses JDK 21 (set via `flutter config --jdk-dir`); don't change the user's 
 - `lib/ledger/` pure logic, no Flutter: `ledger.dart` (balances, budgets, plans), `free_to_spend.dart`,
   `reminders.dart`, `insights.dart`, `afford.dart`, `tax.dart`, `zakat.dart`, `sms.dart`, `allocation.dart`.
 - `lib/data/` Drift DB (`database.dart`, schema **9**), `ledger_repository.dart` (all writes),
-  `backup.dart` (.mft zip), `receipts.dart`, `sms_inbox.dart`, `metal_prices.dart`.
+  `backup.dart` (.mft zip), `cloud_sync.dart` + `cloud_config.dart` + `s3_storage.dart` (Supabase
+  mirror, only while the app is open; `lib/app/cloud.dart` runs it), `receipts.dart`,
+  `sms_inbox.dart`, `metal_prices.dart`.
 - `lib/features/<screen>/` one folder per screen; `lib/app/` theme, router, providers, widgets/lock.
 - `android/app/src/main/kotlin/.../` MainActivity (SMS channel) and 3 home-screen widgets.
 - Docs: `docs/user-manual.html` (users), `docs/UAT-checklist.md` (sections per version), `design/`.

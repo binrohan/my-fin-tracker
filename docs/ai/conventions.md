@@ -23,6 +23,12 @@
   - DB reads/writes inside widget tests need `tester.runAsync`.
   - Dropdowns in sheets need `isExpanded: true`, or the test font overflows them.
   - Code that changes the plan or a category must call `repo.ensureMonthSnapshot` first (see architecture.md).
+  - Riverpod `FutureProvider`s first read in the test zone never complete inside `runAsync`
+    (cloud sync hung). Start the call in the test zone and let real I/O run in short
+    `runAsync` delays between `pump`s: see `run()` in `test/ui/backup_screen_test.dart`.
+  - Two screens on the stack (setup over Backup & restore): scope the scrollable with
+    `find.descendant(of: find.byType(TheScreen), matching: find.byType(Scrollable)).first`.
+  - Cloud tests use `test/data/cloud_fakes.dart` (Postgres + Storage in memory); never a real project.
   - `drift` exports `isNull/isNotNull` → `import 'package:drift/drift.dart' hide isNull, isNotNull;`
 - Upgrade tests: create old schema from `test/fixtures/schema_vN.sql`, set `PRAGMA user_version`,
   open, check data and `old.schemaVersion`.

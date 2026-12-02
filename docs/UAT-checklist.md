@@ -36,7 +36,7 @@ Tip: do sections 1–3 on day one, then use the app normally for a few weeks and
 ## 3. Backup (do this before trusting it)
 
 - [ ] More → Backup & restore → **Save backup to phone** → choose Downloads. The `.mft` file is there.
-- [ ] **Share backup** to Telegram, Drive or email (to yourself).
+- [ ] **Share backup** to Telegram or email (to yourself).
 - [ ] **Automatic backup** shows "Last: …" after you reopen the app.
 - [ ] **Restore test:** make a backup → add a test expense → **Restore from file** → the test expense is gone and everything else is as before.
 
@@ -252,7 +252,7 @@ Tip: do sections 1–3 on day one, then use the app normally for a few weeks and
 - [ ] Switch to **Recorded**: the working below changes to match.
 - [ ] At the bottom, **Last year, 2025-26 · Return due Nov 30, 2026** opens that year on its own screen. From 1 December the card is gone.
 
-## 26. New in 1.7.0: backup to Google Drive
+## 26. New in 1.7.0: backup to Google Drive (removed in 1.11.0; skip)
 
 Needs the Google Cloud setup done first (see docs/ai/status.md).
 - [ ] More → Backup & restore → **Google Drive** → **Connect Google Drive**: the password must be 8+ characters and typed the same twice.
@@ -317,6 +317,19 @@ Needs the Google Cloud setup done first (see docs/ai/status.md).
 - [ ] Home → **Budget by category**: last line **Not in any budget ৳5** (the 30 Nov bank match). Tap **To Floating**: the line goes away, Left to spend ৳52,000, Floating ৳5.
 - [ ] Save → Floating → **Move to a pot** → ৳5 to a pot of your choice.
 - [ ] Next Match balance with *more* in the bank than the app: the difference shows in Floating, not This month. With less: This month goes down, as before.
+
+## 33. New in 1.11.0: cloud sync to Supabase (Google Drive removed)
+
+Needs a Supabase project of its own (see the manual, section 15). Test in the **dev** app first.
+- [ ] Backup & restore: no Google Drive card. **Make a backup**, **Automatic backup** and **Restore from file** work as before.
+- [ ] **Cloud (Supabase)** → **Connect Supabase**: paste the Session pooler URI with `[YOUR-PASSWORD]` still in it → it says to put the password in; with the real password the button works. Endpoint and region fill in by themselves.
+- [ ] Add the Storage access key ID and secret → **Connect and sync**: "Connected to Supabase", card **On**, "Synced <now> · N records", weekly backup made.
+- [ ] Supabase → Table editor → schema `myfin`: `books` has one row (`com.myfin.my_fin_tracker.dev`), `rows` has the records. Storage → bucket `myfin-files` → `<app id>/backups/` has one `.mft`, `receipts/` has your photos.
+- [ ] Add an expense, wait ~5 seconds: "Synced" time moves on. Airplane mode → add one → card says it can't reach the database; back online, reopen the app → synced.
+- [ ] **Restore from cloud** lists "Synced copy · My Fin (dev)" and "Weekly backup · …". Cancel unless you mean it.
+- [ ] Production app: connect the same project → it gets its own book (`com.myfin.my_fin_tracker`); the dev book is untouched.
+- [ ] Moving dev data into production (when you decide to): in production → Restore from cloud → "Synced copy · My Fin (dev)" → Restore. Then production syncs its own book with that data.
+- [ ] **Turn off**: card back to Connect; the data stays in Supabase.
 
 ## Issues
 

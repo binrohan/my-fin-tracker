@@ -98,15 +98,34 @@ sms_handled, sms_senders, last_backup_at, last_auto_backup_at, auto_backup_off,
 split_on_release_<YYYY-MM> (true/done/on_first), pots_filled_<YYYY-MM> (done/skipped), month_snapshot_<YYYY-MM>, archived_from_<categoryId> (YYYY-MM: an archived category still
 counts before that month, `ledger.archivedIn`; missing = archived before 1.7.1, hidden always), theme_mode, theme_palette, theme_pure_black.
 
-## Google Drive backup (lib/data/drive_backup.dart, lib/app/google_drive.dart)
-- Weekly, after the local auto backup (`integrations._driveBackup`), when `drive_backup_on` and
-  `drive_backup_last` is 7+ days old. Errors go to `drive_backup_error` (shown on the card).
-- File = `MFTE1` | salt 16 | nonce 12 | mac 16 | AES-256-GCM(.mft). Key = PBKDF2-SHA256,
-  120k rounds, from the password; kept in app support dir `drive_key.json`, never in the DB
-  (so never inside a backup). The password is not stored.
-- Auth: `google_sign_in` 7 authorization only (no `authenticate`, so no web client id needed),
-  scope `drive.appdata`; REST over dart:io `HttpClient`. Files live in `appDataFolder`.
-- Google Cloud needs Android OAuth clients for both package names with their SHA-1s.
+## Cloud sync (1.11.0; lib/data/cloud_sync.dart, cloud_config.dart, s3_storage.dart, lib/app/cloud.dart)
+Replaced the 1.7.0 Google Drive backup (removed; old `drive_backup_*` setting rows are left, unused).
+Same approach as the owner's Ledger app (~/Projects/ledger, CloudSync.cs / S3Storage.cs):
+direct Postgres over the Supabase **Session pooler** URI + Supabase Storage via its S3 endpoint.
+- **One-way mirror, phone is the truth.** Rows are mutable with autoincrement ids and hard
+  deletes, so no merge: each sync makes the cloud rows equal the phone's. Rows = `Backup.rows(db)`
+  (same JSON as a .mft). Postgres schema `myfin` (RLS on, no policies → not on the REST API):
+  `books(book pk, schema_version, device, synced_at, counts jsonb)` and
+  `rows(book, tbl, pk, hash, data jsonb)`. book = app id (prod and dev separate). pk per table:
+  id; month_closes `year-month`; investment_details accountId; settings key. hash = sha1 of
+  the row's jsonEncode; sync sends rows whose hash differs (400 per statement via
+  `jsonb_array_elements`) and deletes keys the phone no longer has, in one transaction.
+- **Guards** (`SyncOutcome.blocked*`, card says "Needs you"): cloud book written by another
+  device id and not at the `synced_at` this phone last wrote/adopted → ask (Restore from cloud /
+  Use this phone's data = `force`); phone has 0 entries but cloud has some → ask; cloud
+  schema_version > app's → never written. After any restore `adoptCloudCopy()` + sync.
+- **When:** only while open (owner's rule). `AppIntegrations`: load + sync on first ledger,
+  `changed()` on every later ledger emission (4 s debounce), sync on resume, timer cancelled on pause.
+  No WorkManager/background.
+- **Storage** (optional): bucket `myfin-files` (private, created if missing). Receipts at
+  `<book>/receipts/<name>` (uploaded once, never deleted: older backups may need them);
+  weekly `.mft` without photos at `<book>/backups/`, newest 8 kept. Restore downloads the
+  referenced receipts. Own SigV4 signer (tested against the AWS doc vectors).
+- **Secrets/state off the DB:** app support dir `cloud.json` (URI, S3 keys), `cloud_state.json`
+  (last synced_at, last cloud backup, counts), `device_id` (random per install). Writing sync
+  state to the settings table would itself be a change to sync, and would put secrets in backups.
+- TLS is `SslMode.require` (encrypted, certificate not verified, as Npgsql Require in Ledger).
+  Pinning Supabase's root CA (`verifyFull` + SecurityContext) is a possible hardening.
 
 ## Schema history (lib/data/database.dart; fixtures in test/fixtures)
 2 investments/purchases/trackers · 3 categories.savings_fund_id · 4 slots + budget_moves ·

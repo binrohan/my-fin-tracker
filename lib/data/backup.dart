@@ -26,7 +26,7 @@ class Backup {
 
   /// The tables in the order they can be inserted without breaking
   /// references.
-  static List<TableInfo> _tables(AppDatabase db) => [
+  static List<TableInfo> tables(AppDatabase db) => [
     db.accounts,
     db.funds,
     db.categories,
@@ -45,13 +45,26 @@ class Backup {
 
   static const _receiptsPrefix = 'receipts/';
 
-  /// Pass [receipts] to include the receipt photos.
-  static Future<Uint8List> export(AppDatabase db, {DateTime? now, ReceiptStore? receipts}) async {
+  /// Every row of every table as JSON, by table name: what a backup holds
+  /// and what cloud sync mirrors.
+  static Future<Map<String, List<Map<String, dynamic>>>> rows(AppDatabase db) async {
     final data = <String, List<Map<String, dynamic>>>{};
-    for (final table in _tables(db)) {
+    for (final table in tables(db)) {
       final rows = await db.select(table).get();
       data[table.actualTableName] = [for (final row in rows) (row as DataClass).toJson()];
     }
+    return data;
+  }
+
+  /// Receipt file names the entries in [data] refer to.
+  static List<String> receiptNames(Map<String, List<Map<String, dynamic>>> data) => [
+    for (final row in data['entries'] ?? const <Map<String, dynamic>>[])
+      if (row['receipt'] case final String name) name,
+  ];
+
+  /// Pass [receipts] to include the receipt photos.
+  static Future<Uint8List> export(AppDatabase db, {DateTime? now, ReceiptStore? receipts}) async {
+    final data = await rows(db);
     final dataBytes = utf8.encode(jsonEncode(data));
     final manifest = BackupManifest(
       formatVersion: formatVersion,
@@ -65,11 +78,7 @@ class Backup {
       ..addFile(ArchiveFile.string('manifest.json', jsonEncode(manifest.toJson())))
       ..addFile(ArchiveFile.bytes('data.json', dataBytes));
     if (receipts != null) {
-      final names = [
-        for (final row in data[db.entries.actualTableName]!)
-          if (row['receipt'] case final String name) name,
-      ];
-      for (final MapEntry(:key, :value) in (await receipts.read(names)).entries) {
+      for (final MapEntry(:key, :value) in (await receipts.read(receiptNames(data))).entries) {
         archive.addFile(ArchiveFile.bytes('$_receiptsPrefix$key', value));
       }
     }

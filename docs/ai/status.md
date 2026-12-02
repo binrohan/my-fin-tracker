@@ -1,6 +1,10 @@
 # Status (update when it changes)
 
-- Current version: **1.10.1** (schema 9). 1.10.1: owner's rule (2026-12-01): "anything not in a
+- Current version: **1.11.0** (schema 9). 1.11.0 (owner asked 2026-12-02): Google Drive removed;
+  cloud sync to the owner's Supabase (same approach as ~/Projects/ledger), only while the app is
+  open; receipts + weekly .mft in Supabase Storage. Kept: Make a backup, Automatic backup,
+  Restore. Not tested against a real Supabase project yet (needs the owner's URI/keys): UAT 33.
+  1.10.1: owner's rule (2026-12-01): "anything not in a
   budget and not in a pot should be Floating". Match balance surplus in This month → Floating
   (shortfall still from This month); Home budget breakdown shows "Not in any budget" (summary
   `unplanned` > 0) with one-tap To Floating. Not automatic: month-end carry still stays in This
@@ -40,14 +44,13 @@
 - Asked 2026-11-09, discussed, not started: an AI model in the app (on-device first suggested);
   "next-gen" ideas (forecast to next salary, bill detection, what-if, price tracker, goal
   autopilot, Bangla/voice, family sharing). Nothing chosen yet.
-- Google Drive needs the owner's Google Cloud setup (project, Drive API, consent screen published
-  "In production", Android OAuth clients):
-  - com.myfin.my_fin_tracker — release SHA-1 83:FA:19:2F:D8:D1:C9:F7:FB:C8:C6:E1:7F:51:60:76:24:26:C9:5A
-  - com.myfin.my_fin_tracker.dev — debug SHA-1 1E:D8:C4:FC:4C:AA:A3:82:B2:60:05:F1:8E:49:AC:31:2A:C5:3A:49
-  Until then Connect fails with a configuration error; nothing else is affected.
+- Supabase for cloud sync: owner to create a project (ideally separate from Ledger's: the
+  pooler password opens the whole project) and an S3 access key; enter them in dev first (UAT 33).
+- Cloud sync is one-way (phone → cloud) by design. Real two-phone sync would need row ids that
+  don't collide, updated_at and tombstones on every table: ask before doing it.
 - "Use Floating" in the Over budget step / Move budget / New slot (offered, not asked for yet).
 - Move dev data into production (approved "replace everything"; do it via in-app backup/restore
-  with the phone unlocked and connected).
+  with the phone unlocked and connected, or from 1.11.0: production → Restore from cloud → the dev copy).
 
 ## Known limits
 - SMS parser written without real City Bank/bKash samples; tune when messages are reported.

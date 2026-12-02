@@ -8,9 +8,10 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme.dart';
-import '../../app/google_drive.dart';
+import '../../app/cloud.dart';
 import '../../data/auto_backup.dart';
-import '../../data/drive_backup.dart';
+import '../../data/cloud_sync.dart';
+import 'cloud_setup_screen.dart';
 import '../../data/backup.dart';
 import '../../ledger/ledger.dart';
 import '../../ledger/reminders.dart';
@@ -28,6 +29,14 @@ class BackupScreen extends ConsumerStatefulWidget {
 
 class _BackupScreenState extends ConsumerState<BackupScreen> {
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!ref.read(cloudSyncProvider).loaded) {
+      Future.microtask(() => ref.read(cloudSyncProvider.notifier).load()).catchError((_) {});
+    }
+  }
 
   Future<void> _run(Future<void> Function() task) async {
     setState(() => _busy = true);
@@ -104,158 +113,188 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       receipts: await ref.read(receiptStoreProvider.future),
     );
     if (mounted) showSnack(context, 'Backup restored');
+    // The restored data is the one to keep in the cloud too.
+    await ref.read(cloudSyncProvider.notifier).restored();
   }
 
-  // ------------------------------------------------------- Google Drive
+  // ------------------------------------------------------- Cloud (Supabase)
 
-  /// Asks for the Drive backup password; with [twice], to set a new one.
-  Future<String?> _askPassword({required bool twice}) => showDialog<String>(
-    context: context,
-    builder: (context) => _PasswordDialog(twice: twice),
-  );
-
-  Future<GoogleDriveStore?> _drive({required bool interactive}) async {
-    try {
-      final token = await driveAccessToken(interactive: interactive);
-      return token == null ? null : GoogleDriveStore(token);
-    } catch (e) {
-      throw BackupException('Could not connect to Google Drive: $e');
-    }
-  }
-
-  Future<DriveBackup> _driveBackup(DriveStore drive) async => DriveBackup(
-    ref.read(databaseProvider),
-    drive,
-    receipts: await ref.read(receiptStoreProvider.future),
-  );
-
-  Future<void> _connectDrive() async {
-    final password = await _askPassword(twice: true);
-    if (password == null) return;
-    await _run(() async {
-      final drive = await _drive(interactive: true);
-      if (drive == null) return;
-      final key = await BackupCipher.deriveKey(password);
-      await DriveKeyStore.write(key);
-      await ref.read(repositoryProvider).setSetting(driveBackupOnSetting, 'true');
-      await (await _driveBackup(drive)).upload(key);
-      if (mounted) showSnack(context, 'Google Drive connected and backed up');
-    });
-  }
-
-  Future<void> _driveNow() => _run(() async {
-    var key = await DriveKeyStore.read();
-    if (key == null) {
-      if (!mounted) return;
-      final password = await _askPassword(twice: true);
-      if (password == null) return;
-      key = await BackupCipher.deriveKey(password);
-      await DriveKeyStore.write(key);
-    }
-    final drive = await _drive(interactive: true);
-    if (drive == null) return;
-    await (await _driveBackup(drive)).upload(key);
-    if (mounted) showSnack(context, 'Backed up to Google Drive');
-  });
-
-  Future<void> _restoreFromDrive() => _run(() async {
-    final drive = await _drive(interactive: true);
-    if (drive == null) return;
-    final backup = await _driveBackup(drive);
-    final files = await backup.backups();
+  Future<void> _restoreFromCloud() => _run(() async {
+    final cloud = ref.read(cloudSyncProvider.notifier);
+    final points = await cloud.restorePoints();
     if (!mounted) return;
-    if (files.isEmpty) {
-      showSnack(context, 'No backups in Google Drive yet');
+    if (points.isEmpty) {
+      showSnack(context, 'Nothing in the cloud yet');
       return;
     }
-    final file = await showDialog<DriveFile>(
+    final point = await showDialog<CloudRestorePoint>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: const Text('Backups in Google Drive'),
+        title: const Text('Restore from the cloud'),
         children: [
-          for (final f in files)
+          for (final p in points)
             SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, f),
-              child: Text(
-                '${DateFormat.yMMMd().add_jm().format(f.at)} · '
-                '${(f.size / 1024 / 1024).toStringAsFixed(1)} MB',
-              ),
+              onPressed: () => Navigator.pop(context, p),
+              child: Text(_pointLabel(p)),
             ),
         ],
       ),
     );
-    if (file == null || !mounted) return;
-    final password = await _askPassword(twice: false);
-    if (password == null) return;
-    await _restoreContents(await backup.open(file, password));
+    if (point == null || !mounted) return;
+    await _restoreContents(await cloud.open(point));
   });
 
-  Future<void> _driveOff() async {
+  static String _pointLabel(CloudRestorePoint p) {
+    final when = DateFormat.yMMMd().add_jm();
+    if (p.cloudBook case final b?) {
+      return 'Synced copy · ${b.label}\n${when.format(b.syncedAt.toLocal())} · '
+          '${b.counts['entries'] ?? 0} entries';
+    }
+    return 'Weekly backup · ${bookLabel(p.book)}\n'
+        '${p.at == null ? p.key!.split('/').last : when.format(p.at!)} · '
+        '${(p.size / 1024).toStringAsFixed(0)} KB';
+  }
+
+  Future<void> _keepPhoneData() async {
     final ok = await confirm(
       context,
-      title: 'Stop backing up to Google Drive?',
-      body: 'Backups already in Drive stay there and can still be restored with your password.',
+      title: 'Replace the cloud copy with this phone\'s data?',
+      body:
+          'The synced copy in the cloud becomes what is on this phone now. Weekly backups '
+          'already in the cloud stay, and can still be restored.',
+      action: 'Use this phone\'s data',
+      destructive: true,
+    );
+    if (!ok) return;
+    await ref.read(cloudSyncProvider.notifier).syncNow(force: true);
+  }
+
+  Future<void> _cloudOff() async {
+    final ok = await confirm(
+      context,
+      title: 'Stop syncing to the cloud?',
+      body:
+          'This phone forgets the database password and storage keys. Your data in the cloud '
+          'stays there and can be restored after connecting again.',
       action: 'Stop',
     );
     if (!ok) return;
-    await ref.read(repositoryProvider).setSetting(driveBackupOnSetting, 'false');
-    await DriveKeyStore.clear();
-    await disconnectDrive();
+    await ref.read(cloudSyncProvider.notifier).turnOff();
   }
 
-  Widget _driveCard(Ledger ledger, StatusColors status) {
-    final on = ledger.settings[driveBackupOnSetting] == 'true';
-    final last = DateTime.tryParse(ledger.settings[driveBackupLastSetting] ?? '');
-    final error = ledger.settings[driveBackupErrorSetting] ?? '';
+  Widget _cloudCard(CloudStatus cloud, StatusColors status) {
+    final when = DateFormat.yMMMd().add_jm();
+    final s = cloud.state;
+    final remote = cloud.remote;
+    final (chip, tone) = !cloud.on
+        ? ('Off', ChipTone.warn)
+        : cloud.busy
+        ? ('Syncing', ChipTone.good)
+        : cloud.blocked
+        ? ('Needs you', ChipTone.bad)
+        : cloud.error != null
+        ? ('Not synced', ChipTone.warn)
+        : ('On', ChipTone.good);
+    final blockedText = switch (cloud.outcome) {
+      SyncOutcome.blockedEmpty =>
+        'This phone has no entries, but the cloud copy has '
+            '${remote?.counts['entries'] ?? 0}. Restore it, or nothing is sent.',
+      SyncOutcome.blockedOtherPhone =>
+        'The cloud copy was last written by another phone or an earlier install'
+            '${remote == null ? '' : ' (${when.format(remote.syncedAt.toLocal())}, '
+                      '${remote.counts['entries'] ?? 0} entries)'}. '
+            'Choose which data to keep. Nothing is sent until you do.',
+      SyncOutcome.blockedNewerApp =>
+        'The cloud copy was made by a newer version of the app. Update the app to keep syncing.',
+      _ => null,
+    };
     return SectionCard(
       children: [
         Row(
           children: [
-            const Expanded(child: Label('Google Drive')),
-            if (on)
-              StatusChip(
-                error.isNotEmpty ? 'Needs you' : 'On',
-                tone: error.isNotEmpty ? ChipTone.warn : ChipTone.good,
-              ),
+            const Expanded(child: Label('Cloud (Supabase)')),
+            if (cloud.loaded) StatusChip(chip, tone: tone),
           ],
         ),
         Text(
-          on
-              ? last == null
-                    ? 'Every week, locked with your password.'
-                    : 'Last: ${DateFormat.yMMMd().add_jm().format(last)} · every week · keeps the newest 8'
-              : 'An encrypted copy every week in a hidden folder of your Google Drive. '
-                    'Only this app can see it, and only your password opens it.',
+          !cloud.on
+              ? 'Keep a copy of your data in your own Supabase project: synced while the app is '
+                    'open, receipt photos and a weekly backup in Supabase Storage. Restore it on '
+                    'a new phone.'
+              : [
+                  s.lastSyncAt == null
+                      ? 'Not synced yet'
+                      : 'Synced ${when.format(s.lastSyncAt!.toLocal())} · ${s.rows} records',
+                  if (cloud.config!.hasStorage)
+                    s.lastCloudBackupAt == null
+                        ? 'Weekly backup: not made yet'
+                        : 'Weekly backup: ${when.format(s.lastCloudBackupAt!)} · keeps the newest 8'
+                  else
+                    'No storage: photos and weekly backups are not in the cloud',
+                  'Syncs only while the app is open',
+                ].join('\n'),
           style: TextStyle(color: status.muted, fontSize: 13),
         ),
-        if (on && error.isNotEmpty) Text(error, style: TextStyle(color: status.warn)),
-        if (!on)
+        if (blockedText != null) Text(blockedText, style: TextStyle(color: status.bad)),
+        if (cloud.error != null) Text(cloud.error!, style: TextStyle(color: status.warn)),
+        if (!cloud.on)
           FilledButton.icon(
-            onPressed: _busy ? null : _connectDrive,
-            icon: const Icon(Icons.add_to_drive),
-            label: const Text('Connect Google Drive'),
+            onPressed: _busy || !cloud.loaded ? null : _openSetup,
+            icon: const Icon(Icons.cloud_outlined),
+            label: const Text('Connect Supabase'),
           )
-        else
+        else if (cloud.outcome == SyncOutcome.blockedEmpty ||
+            cloud.outcome == SyncOutcome.blockedOtherPhone) ...[
           FilledButton.icon(
-            onPressed: _busy ? null : _driveNow,
-            icon: const Icon(Icons.cloud_upload_outlined),
-            label: Text(error.isNotEmpty ? 'Connect again and back up' : 'Back up to Drive now'),
+            onPressed: _busy || cloud.busy ? null : _restoreFromCloud,
+            icon: const Icon(Icons.cloud_download_outlined),
+            label: const Text('Restore from cloud'),
           ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _restoreFromDrive,
-              icon: const Icon(Icons.cloud_download_outlined),
-              label: const Text('Restore from Drive'),
-            ),
-            if (on) TextButton(onPressed: _busy ? null : _driveOff, child: const Text('Turn off')),
-          ],
-        ),
+          OutlinedButton.icon(
+            onPressed: _busy || cloud.busy ? null : _keepPhoneData,
+            icon: const Icon(Icons.phone_android),
+            label: const Text('Use this phone\'s data'),
+          ),
+        ] else
+          FilledButton.icon(
+            onPressed: _busy || cloud.busy
+                ? null
+                : () => ref.read(cloudSyncProvider.notifier).syncNow(),
+            icon: const Icon(Icons.sync),
+            label: const Text('Sync now'),
+          ),
+        if (cloud.on)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (!cloud.blocked)
+                OutlinedButton.icon(
+                  onPressed: _busy || cloud.busy ? null : _restoreFromCloud,
+                  icon: const Icon(Icons.cloud_download_outlined),
+                  label: const Text('Restore from cloud'),
+                ),
+              if (cloud.config!.hasStorage && !cloud.blocked)
+                OutlinedButton.icon(
+                  onPressed: _busy || cloud.busy
+                      ? null
+                      : () => _run(() async {
+                          await ref.read(cloudSyncProvider.notifier).backupNow();
+                          if (mounted) showSnack(context, 'Backup saved to the cloud');
+                        }),
+                  icon: const Icon(Icons.cloud_upload_outlined),
+                  label: const Text('Back up to cloud now'),
+                ),
+              TextButton(onPressed: _busy ? null : _openSetup, child: const Text('Settings')),
+              TextButton(onPressed: _busy ? null : _cloudOff, child: const Text('Turn off')),
+            ],
+          ),
       ],
     );
   }
+
+  Future<void> _openSetup() =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CloudSetupScreen()));
 
   @override
   Widget build(BuildContext context) {
@@ -295,7 +334,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                   const Label('Make a backup'),
                   Text(
                     'One .mft file with all your data. Save it to the phone, or share it to '
-                    'Drive, Telegram, email or a computer. Keep a copy off the phone.',
+                    'Telegram, email or a computer. Keep a copy off the phone.',
                     style: TextStyle(color: status.muted),
                   ),
                   FilledButton.icon(
@@ -311,7 +350,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 ],
               ),
               _AutoBackupCard(ledger: ledger),
-              _driveCard(ledger, status),
+              _cloudCard(ref.watch(cloudSyncProvider), status),
               SectionCard(
                 children: [
                   const Label('Restore or move to a new phone'),
@@ -401,80 +440,6 @@ class _AutoBackupCard extends ConsumerWidget {
               },
             ),
           ],
-        ),
-      ],
-    );
-  }
-}
-
-/// A password for Drive backups: typed twice when it is new.
-class _PasswordDialog extends StatefulWidget {
-  const _PasswordDialog({required this.twice});
-
-  final bool twice;
-
-  @override
-  State<_PasswordDialog> createState() => _PasswordDialogState();
-}
-
-class _PasswordDialogState extends State<_PasswordDialog> {
-  final _first = TextEditingController();
-  final _second = TextEditingController();
-
-  @override
-  void dispose() {
-    _first.dispose();
-    _second.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final status = StatusColors.of(context);
-    final short = _first.text.length < 8;
-    final differ = widget.twice && _first.text != _second.text;
-    return AlertDialog(
-      title: Text(widget.twice ? 'Choose a backup password' : 'Backup password'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 12,
-        children: [
-          if (widget.twice)
-            Text(
-              'It locks your Drive backups. Write it down: if you forget it, they can\'t be '
-              'opened by anyone.',
-              style: TextStyle(color: status.warn, fontSize: 13),
-            ),
-          TextField(
-            controller: _first,
-            obscureText: true,
-            autofocus: true,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              labelText: 'Password',
-              helperText: widget.twice ? 'At least 8 characters' : null,
-              border: const OutlineInputBorder(),
-            ),
-          ),
-          if (widget.twice)
-            TextField(
-              controller: _second,
-              obscureText: true,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                labelText: 'Same password again',
-                border: OutlineInputBorder(),
-              ),
-            ),
-        ],
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(
-          onPressed: (widget.twice && short) || differ || _first.text.isEmpty
-              ? null
-              : () => Navigator.pop(context, _first.text),
-          child: const Text('OK'),
         ),
       ],
     );

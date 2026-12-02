@@ -418,10 +418,18 @@
 <section id="backup">
   <h2><span class="num">15</span>Backup and a new phone</h2>
   <ul>
-    <li><span class="path">More → Backup &amp; restore</span>: <strong>Save to phone</strong> or <strong>Share</strong> a <code>.mft</code> backup file, for example to Google Drive or email. It includes your receipt photos.</li>
+    <li><span class="path">More → Backup &amp; restore</span>: <strong>Save to phone</strong> or <strong>Share</strong> a <code>.mft</code> backup file, for example to Telegram or email. It includes your receipt photos.</li>
     <li><strong>Automatic backup</strong> makes one a week and keeps the last 8 in the app's folder. Those copies are lost if the app is uninstalled, so share one off the phone now and then.</li>
-    <li><strong>Google Drive</strong>: <em>Connect Google Drive</em> asks for a backup password (type it twice and write it down), then for your Google account. Every week an encrypted copy goes to a hidden folder in your Drive that only this app can see; the newest 8 are kept. <em>Restore from Drive</em> works on a new phone too: connect the same Google account and type the same password. Without the password the copies can't be opened. If Google asks you to sign in again, the card says <em>Needs you</em>: tap it once.</li>
-    <li><strong>New phone</strong>: install the app, then <span class="path">Backup &amp; restore → Restore from file</span>. Restoring <em>replaces everything</em> in the app.</li>
+    <li><strong>Cloud (Supabase)</strong>: a copy of all your data in your own free Supabase project. Tap <em>Connect Supabase</em> and paste the <em>Session pooler</em> URI (Supabase → Connect → Session pooler, with your database password in place of <code>[YOUR-PASSWORD]</code>). For receipt photos and weekly backup files, also fill in the Storage access key (Supabase → Storage → S3 → New access key); the endpoint and region fill themselves in. Use a Supabase project of its own for this app: the password opens the whole project.
+      <ul>
+        <li>It syncs <strong>only while the app is open</strong>: when it starts, a few seconds after each change, and when you come back to it. Nothing runs in the background. Offline is fine: it catches up next time.</li>
+        <li>Every week a backup file also goes to Storage; the newest 8 are kept. They protect you from a mistake that sync would copy (for example deleting entries by accident).</li>
+        <li>The password and keys stay only in this app on this phone. They are not in backups.</li>
+        <li><em>Needs you</em> means the cloud copy was written by another phone or an earlier install, or this phone is empty while the cloud is not. Choose <em>Restore from cloud</em> (keep the cloud's data) or <em>Use this phone's data</em> (replace the cloud copy). Nothing is sent until you choose.</li>
+        <li>The production and dev apps each keep their own copy. <em>Restore from cloud</em> lists both, plus the weekly backup files.</li>
+      </ul>
+    </li>
+    <li><strong>New phone</strong>: install the app, then <span class="path">Backup &amp; restore</span> → <em>Connect Supabase</em> with the same details → <em>Restore from cloud</em>, or <em>Restore from file</em> with a <code>.mft</code>. Restoring <em>replaces everything</em> in the app.</li>
   </ul>
   <div class="warn"><strong>Never uninstall the app</strong> to update it. Install the new version over the old one, and your data stays.</div>
 </section>
