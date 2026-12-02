@@ -7,6 +7,7 @@ import 'package:home_widget/home_widget.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:quick_actions/quick_actions.dart';
 
+import '../core/device.dart';
 import '../core/money.dart';
 import '../core/period.dart';
 import '../data/auto_backup.dart';
@@ -57,6 +58,8 @@ class _AppIntegrationsState extends ConsumerState<AppIntegrations> with WidgetsB
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // The app-icon shortcut and home-screen widgets are the phone's.
+    if (!isAndroid) return;
 
     const QuickActions()
       ..initialize((type) {
@@ -135,7 +138,7 @@ class _AppIntegrationsState extends ConsumerState<AppIntegrations> with WidgetsB
       if (ledger?.settings[smsOnSetting] == 'true') ref.invalidate(smsInboxProvider);
       final away = _pausedAt == null ? Duration.zero : DateTime.now().difference(_pausedAt!);
       _pausedAt = null;
-      final lockOn = ref.read(ledgerProvider).value?.settings[appLockSetting] == 'true';
+      final lockOn = canLock && ref.read(ledgerProvider).value?.settings[appLockSetting] == 'true';
       if (lockOn && away >= _relockAfter && !_authenticating) {
         setState(() => _locked = true);
         _unlock();
@@ -164,7 +167,7 @@ class _AppIntegrationsState extends ConsumerState<AppIntegrations> with WidgetsB
   }
 
   void _onLedger(Ledger ledger) {
-    final lockOn = ledger.settings[appLockSetting] == 'true';
+    final lockOn = canLock && ledger.settings[appLockSetting] == 'true';
     if (!_checkedLock) {
       _checkedLock = true;
       if (lockOn) {
@@ -177,7 +180,7 @@ class _AppIntegrationsState extends ConsumerState<AppIntegrations> with WidgetsB
       setState(() => _locked = false);
       _openPending();
     }
-    _updateWidget(ledger, hideAmount: lockOn);
+    if (isAndroid) _updateWidget(ledger, hideAmount: lockOn);
     _snapshotIfDue(ledger);
     _releaseIfDue(ledger);
     if (!_backupChecked) {

@@ -1,0 +1,883 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import '../app/providers.dart';
+import '../app/theme.dart';
+import '../core/money.dart';
+import '../core/period.dart';
+import '../data/database.dart';
+import '../features/entries/entries_screen.dart';
+import '../features/home/month_tasks.dart';
+import '../features/loans/loans_screen.dart';
+import '../features/plan/record_income_sheet.dart';
+import '../features/quick_add/quick_add_sheet.dart';
+import '../features/reports/reports_screen.dart';
+import '../features/save/fund_screen.dart';
+import '../features/spend/save_budget_sheet.dart';
+import '../features/spend/slots.dart';
+import '../features/spend/spend_screen.dart';
+import '../ledger/enums.dart';
+import '../ledger/free_to_spend.dart';
+import '../ledger/ledger.dart';
+import '../ui/forms.dart';
+import '../ui/widgets.dart';
+import 'desktop_widgets.dart';
+
+/// Home on a computer: the month at a glance, with Quick add always open.
+///
+/// Key figures, what the money is for, day by day, then This month,
+/// Floating and next month, and Bills & loans; Quick add and Recent on the
+/// right. The same numbers as the phone's Home (same engine).
+class DesktopHome extends ConsumerWidget {
+  const DesktopHome({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final today = ref.watch(todayProvider);
+    final status = StatusColors.of(context);
+    return LedgerBuilder(
+      builder: (context, ledger) {
+        final period = Period.of(today);
+        final toClose = ledger.monthToClose(today);
+        final header = Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    period.label,
+                    style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    'Day ${today.day} of ${period.daysInMonth}',
+                    style: TextStyle(color: status.muted),
+                  ),
+                ],
+              ),
+            ),
+            Wrap(
+              spacing: 10,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const SyncButton(),
+                if (ledger.isBalanced)
+                  const StatusChip('Balanced', tone: ChipTone.good, icon: Icons.check)
+                else
+                  const StatusChip('Not balanced', tone: ChipTone.bad),
+                OutlinedButton(
+                  onPressed: () => openScreen(context, const ReportsScreen()),
+                  child: Text('‹ ${period.previous.label.split(' ').first}'),
+                ),
+              ],
+            ),
+          ],
+        );
+
+        if (ledger.isEmpty) {
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(32, 24, 32, 40),
+            children: [
+              header,
+              const SizedBox(height: 24),
+              const DeskCard(
+                child: Text(
+                  'No entries yet. Connect the cloud in Settings to load your data from the '
+                  'phone, or start with your starting balances under More.',
+                ),
+              ),
+            ],
+          );
+        }
+
+        final main = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 18,
+          children: [
+            if (toClose != null) _CloseMonth(period: toClose),
+            _KeyFigures(ledger: ledger, today: today),
+            _MoneyFor(ledger: ledger),
+            _DayByDay(ledger: ledger, today: today),
+            LayoutBuilder(
+              builder: (context, c) {
+                final cols = [
+                  _ThisMonth(ledger: ledger, period: period),
+                  _FloatingAndNext(ledger: ledger, today: today),
+                  _BillsAndLoans(ledger: ledger, today: today),
+                ];
+                if (c.maxWidth < 760) return Column(spacing: 16, children: cols);
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 16,
+                  children: [for (final w in cols) Expanded(child: w)],
+                );
+              },
+            ),
+          ],
+        );
+        final side = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 18,
+          children: [
+            const _QuickAddPanel(),
+            _Recent(ledger: ledger),
+          ],
+        );
+
+        return LayoutBuilder(
+          builder: (context, c) => SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(32, 24, 32, 40),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 20,
+              children: [
+                header,
+                if (c.maxWidth < 1100) ...[
+                  main,
+                  side,
+                ] else
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 24,
+                    children: [
+                      Expanded(child: main),
+                      SizedBox(width: 380, child: side),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+TextStyle _label(StatusColors status, {Color? color}) => TextStyle(
+  fontSize: 11,
+  fontWeight: FontWeight.w600,
+  letterSpacing: 0.9,
+  color: color ?? status.muted,
+);
+
+class _CloseMonth extends StatelessWidget {
+  const _CloseMonth({required this.period});
+
+  final Period period;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = StatusColors.of(context);
+    return DeskCard(
+      color: status.warnSoft,
+      border: status.warnSoft,
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '${period.label} is over: check the bank balance and decide what happens to the '
+              'leftover.',
+              style: TextStyle(color: status.warn, fontWeight: FontWeight.w600),
+            ),
+          ),
+          FilledButton.tonal(
+            onPressed: () => showCloseMonth(context, period),
+            child: Text('Close ${period.label}'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _KeyFigures extends StatelessWidget {
+  const _KeyFigures({required this.ledger, required this.today});
+
+  final Ledger ledger;
+  final DateTime today;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final status = StatusColors.of(context);
+    final f = FreeToSpend.of(ledger, today);
+    final s = ledger.summary(Period.of(today));
+    final lines = ledger.categoryLines(s.period, CategoryKind.expense);
+    final spent = lines.fold<Poisha>(0, (t, l) => t + l.actual);
+    final share = s.budget == 0 ? 0.0 : spent / s.budget;
+    final toPay = f.bills + f.slots;
+    final on = scheme.onPrimary;
+
+    Widget tile({required Widget child, bool hero = false}) => Expanded(
+      child: DeskCard(
+        color: hero ? scheme.primary : null,
+        border: hero ? scheme.primary : null,
+        child: child,
+      ),
+    );
+
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [
+          tile(
+            hero: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 6,
+              children: [
+                Text(
+                  f.free >= 0 ? 'LEFT TO SPEND AFTER BILLS' : 'SHORT AFTER BILLS',
+                  style: _label(status, color: on.withValues(alpha: .85)),
+                ),
+                Money(
+                  f.free.abs(),
+                  color: on,
+                  style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, height: 1),
+                ),
+                Text(
+                  [
+                    if (f.perDay case final perDay?) '≈ ${formatTaka(perDay)} a day',
+                    '${f.daysLeft} ${f.daysLeft == 1 ? 'day' : 'days'} left',
+                  ].join(' · '),
+                  style: TextStyle(color: on.withValues(alpha: .9), fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+          tile(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 6,
+              children: [
+                Text('LEFT TO SPEND', style: _label(status)),
+                Money(
+                  s.leftToSpend,
+                  style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  toPay > 0 ? 'bills still to pay: ${formatTaka(toPay)}' : 'every bill is paid',
+                  style: TextStyle(color: status.muted, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+          tile(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 6,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: Text('SPENT OF BUDGET', style: _label(status))),
+                    Text('${(share * 100).round()}%', style: _label(status)),
+                  ],
+                ),
+                Money(spent, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
+                Bar(math.min(share, 1), color: share > 1 ? status.bad : null),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One bar for all your money, split by what it is for.
+class _MoneyFor extends StatelessWidget {
+  const _MoneyFor({required this.ledger});
+
+  final Ledger ledger;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = StatusColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final parts = <(String, Poisha)>[
+      ('This month', ledger.fundBalance(ledger.spendingFund.id)),
+      for (final pot in savingPots(ledger)) (pot.name, ledger.fundBalance(pot.id)),
+      if (ledger.heldForNextMonth != 0) ('Held for next month', ledger.heldForNextMonth),
+      ('Floating', ledger.unplannedMoney),
+    ].where((p) => p.$2 > 0).toList();
+    final total = parts.fold<Poisha>(0, (t, p) => t + p.$2);
+    // Shades of the accent from dark to light, Floating in amber.
+    Color shade(int i, String name) {
+      if (name == 'Floating') return status.warn;
+      final t = parts.length <= 2 ? 0.0 : i / (parts.length - 2);
+      return Color.lerp(scheme.primary, scheme.primaryContainer, t * .75)!;
+    }
+
+    return DeskCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 10,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text('WHAT YOUR MONEY IS FOR', style: _label(status))),
+              Text(
+                '${formatTaka(ledger.liquidTotal())} in ${ledger.accountsOfType((t) => t.isLiquid).map((a) => a.name).join(', ')}',
+                style: TextStyle(color: status.muted, fontSize: 13),
+              ),
+            ],
+          ),
+          if (total > 0)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: SizedBox(
+                height: 18,
+                child: Row(
+                  spacing: 2,
+                  children: [
+                    for (final (i, p) in parts.indexed)
+                      Expanded(
+                        flex: math.max(1, (p.$2 * 1000 / total).round()),
+                        child: Tooltip(
+                          message: '${p.$1}: ${formatTaka(p.$2)}',
+                          child: ColoredBox(color: shade(i, p.$1)),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          Wrap(
+            spacing: 18,
+            runSpacing: 6,
+            children: [
+              for (final (i, p) in parts.indexed)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: shade(i, p.$1),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                    Text(
+                      '${p.$1} ${formatTaka(p.$2, symbol: false)}',
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Spending per day this month (fixed bills left out), against the pace
+/// that keeps you on budget.
+class _DayByDay extends StatelessWidget {
+  const _DayByDay({required this.ledger, required this.today});
+
+  final Ledger ledger;
+  final DateTime today;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = StatusColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final period = Period.of(today);
+    final days = List<Poisha>.filled(period.daysInMonth, 0);
+    for (final e in ledger.entries) {
+      if (e.type != EntryType.expense || !period.contains(e.date) || e.amount <= 0) continue;
+      if (ledger.categories[e.categoryId]?.isFixed ?? false) continue;
+      days[e.date.day - 1] += e.amount;
+    }
+    final variableBudget = ledger
+        .categoryLines(period, CategoryKind.expense)
+        .where((l) => !l.category.isFixed)
+        .fold<Poisha>(0, (t, l) => t + l.budget);
+    final pace = variableBudget ~/ period.daysInMonth;
+    final top = math.max(days.fold<Poisha>(0, math.max), pace * 2);
+    const height = 130.0;
+
+    return DeskCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text('DAY BY DAY · NOT COUNTING FIXED BILLS', style: _label(status))),
+              if (pace > 0)
+                Text(
+                  'Dashed line: ${formatTaka(pace)} a day keeps you on budget',
+                  style: TextStyle(color: status.muted, fontSize: 13),
+                ),
+            ],
+          ),
+          SizedBox(
+            height: height,
+            child: CustomPaint(
+              foregroundPainter: top == 0 || pace == 0
+                  ? null
+                  : _PaceLine(y: height - height * pace / top, color: status.warn),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                spacing: 4,
+                children: [
+                  for (var d = 0; d < days.length; d++)
+                    Expanded(
+                      child: Tooltip(
+                        message:
+                            '${d + 1} ${DateFormat.MMM().format(today)}: ${formatTaka(days[d])}',
+                        child: Container(
+                          height: top == 0 ? 2 : math.max(2, height * days[d] / top),
+                          decoration: BoxDecoration(
+                            color: d + 1 > today.day
+                                ? status.sunk
+                                : days[d] == 0
+                                ? status.line
+                                : d + 1 == today.day
+                                ? scheme.onPrimaryContainer
+                                : scheme.primary,
+                            borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          DefaultTextStyle.merge(
+            style: TextStyle(color: status.muted, fontSize: 12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('1 ${DateFormat.MMM().format(today)}'),
+                Text(
+                  'Today, ${today.day} ${DateFormat.MMM().format(today)}: ${formatTaka(days[today.day - 1])}',
+                ),
+                Text('${period.daysInMonth} ${DateFormat.MMM().format(today)}'),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PaceLine extends CustomPainter {
+  _PaceLine({required this.y, required this.color});
+
+  final double y;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.5;
+    for (double x = 0; x < size.width; x += 9) {
+      canvas.drawLine(Offset(x, y), Offset(math.min(x + 5, size.width), y), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PaceLine old) => old.y != y || old.color != color;
+}
+
+/// This month's budgets with what is left; over-budget ones stand out with
+/// a way to cover them.
+class _ThisMonth extends StatelessWidget {
+  const _ThisMonth({required this.ledger, required this.period});
+
+  final Ledger ledger;
+  final Period period;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = StatusColors.of(context);
+    final lines = ledger
+        .categoryLines(period, CategoryKind.expense)
+        .where((l) => l.budget > 0)
+        .toList();
+    final open = lines.where((l) => !(l.category.isFixed && l.remaining <= 0)).toList()
+      ..sort((a, b) => (b.isOver ? 1 : 0).compareTo(a.isOver ? 1 : 0));
+    final paid = lines
+        .where((l) => l.category.isFixed && l.remaining <= 0)
+        .map((l) => l.category.name);
+    return DeskColumn(
+      title: 'This month',
+      trailing: '${formatTaka(ledger.summary(period).leftToSpend, symbol: false)} left',
+      children: [
+        for (final l in open)
+          DeskCard(
+            padding: const EdgeInsets.all(12),
+            border: l.isOver ? status.bad : Colors.transparent,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 6,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l.category.name,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    if (l.isOver)
+                      StatusChip('${formatTaka(-l.remaining)} over', tone: ChipTone.bad)
+                    else
+                      Text('${formatTaka(l.remaining, symbol: false)} left'),
+                  ],
+                ),
+                Bar(math.min(l.usage, 1), color: l.isOver ? status.bad : null),
+                if (l.isOver)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: () => showMoveBudgetSheet(
+                        context,
+                        period,
+                        to: l.category.id,
+                        amount: -l.remaining,
+                      ),
+                      child: const Text('Move budget to cover it'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        if (paid.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              '${paid.join(', ')} ${paid.length == 1 ? 'is' : 'are'} paid in full',
+              style: TextStyle(color: status.muted, fontSize: 12),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Floating money, and next month: has the salary arrived?
+class _FloatingAndNext extends StatelessWidget {
+  const _FloatingAndNext({required this.ledger, required this.today});
+
+  final Ledger ledger;
+  final DateTime today;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = StatusColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final next = Period.of(today).next;
+    final floating = ledger.unplannedFund;
+    final due = ledger.incomesDue(today);
+    final expected = ledger.latestPlan.incomes.where((i) => i.day != null).toList();
+    return DeskColumn(
+      title: 'Floating',
+      trailing: 'not tied to a month',
+      children: [
+        DeskCard(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [
+              Money(
+                ledger.unplannedMoney,
+                style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
+              ),
+              Text(
+                'Money no budget or pot is waiting for',
+                style: TextStyle(color: status.muted, fontSize: 13),
+              ),
+              if (floating != null)
+                FilledButton(
+                  onPressed: () => openScreen(context, FundScreen(fundId: floating.id)),
+                  child: const Text('Move to a pot'),
+                ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text('Next month', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+              Text(next.label, style: TextStyle(color: status.muted, fontSize: 13)),
+            ],
+          ),
+        ),
+        DeskCard(
+          padding: const EdgeInsets.all(14),
+          border: due.isNotEmpty ? scheme.primary : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
+            children: [
+              if (due.isNotEmpty) ...[
+                Text(
+                  'Has your ${ledger.categories[due.first.categoryId]?.name.toLowerCase() ?? 'income'} arrived?',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                ),
+                Text(
+                  'Expected around the ${due.first.day} · ${formatTaka(due.first.amount)}. '
+                  'Record it when it is in the bank, and it is split as your plan says.',
+                  style: TextStyle(color: status.muted, fontSize: 13),
+                ),
+                FilledButton(
+                  onPressed: () => showRecordIncome(context, due.first),
+                  child: const Text('Yes, record it'),
+                ),
+              ] else if (expected.isNotEmpty)
+                Text(
+                  'Expected: ${expected.map((i) => '${ledger.categories[i.categoryId]?.name ?? 'Income'} around the ${i.day}').join(', ')}. '
+                  'You are asked here when the day comes.',
+                  style: TextStyle(color: status.muted, fontSize: 13),
+                )
+              else
+                Text(
+                  'Add your salary day in the Monthly plan, and you are asked here when it is due.',
+                  style: TextStyle(color: status.muted, fontSize: 13),
+                ),
+              Divider(height: 1, color: status.line),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Held for ${next.label.split(' ').first}',
+                      style: TextStyle(color: status.muted, fontSize: 13),
+                    ),
+                  ),
+                  Money(ledger.heldForNextMonth),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _BillsAndLoans extends ConsumerWidget {
+  const _BillsAndLoans({required this.ledger, required this.today});
+
+  final Ledger ledger;
+  final DateTime today;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = StatusColors.of(context);
+    final period = Period.of(today);
+    final bills = ledger.unpaidFixedBills(period);
+    final loans = ledger.openLoans();
+
+    String dueChip(int due) {
+      final date = DateTime(period.year, period.month, due.clamp(1, period.daysInMonth));
+      final days = date.difference(DateTime(today.year, today.month, today.day)).inDays;
+      return days < 0
+          ? 'overdue'
+          : days == 0
+          ? 'today'
+          : 'due ${date.day} ${DateFormat.MMM().format(date)}';
+    }
+
+    String loanTitle(Loan loan) => switch (loan.kind) {
+      LoanKind.ownSavings => 'From ${ledger.funds[loan.fundId]?.name ?? 'savings'}',
+      _ => ledger.accounts[loan.personAccountId]?.name ?? 'Loan',
+    };
+
+    return DeskColumn(
+      title: 'Bills & loans',
+      children: [
+        if (bills.isEmpty)
+          DeskCard(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              'Every fixed bill is paid this month.',
+              style: TextStyle(color: status.good),
+            ),
+          ),
+        for (final b in bills)
+          DeskCard(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        b.category.name,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    if (b.category.dueDay case final due?)
+                      StatusChip(
+                        dueChip(due),
+                        tone: dueChip(due) == 'overdue' || dueChip(due) == 'today'
+                            ? ChipTone.bad
+                            : ChipTone.warn,
+                      ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Money(
+                        b.remaining,
+                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    FilledButton(
+                      onPressed: () => showPayBills(context, ref, ledger, [b]),
+                      child: const Text('Pay'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        for (final l in loans)
+          InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => openScreen(context, LoanScreen(loanId: l.loan.id)),
+            child: DeskCard(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 4,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          loanTitle(l.loan),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      StatusChip(switch (l.loan.kind) {
+                        LoanKind.lent => 'Lent',
+                        LoanKind.borrowed => 'Borrowed',
+                        LoanKind.ownSavings => 'Open',
+                      }, tone: l.loan.kind == LoanKind.lent ? ChipTone.good : ChipTone.warn),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(switch (l.loan.kind) {
+                          LoanKind.lent => 'owes you',
+                          LoanKind.borrowed => 'you owe',
+                          LoanKind.ownSavings => 'owed back to your savings',
+                        }, style: TextStyle(color: status.muted, fontSize: 13)),
+                      ),
+                      Money(
+                        l.remaining,
+                        color: l.loan.kind == LoanKind.lent ? status.good : null,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The phone's Quick add, always open: type the amount, pick a category,
+/// Enter saves, and it is ready for the next one.
+class _QuickAddPanel extends StatelessWidget {
+  const _QuickAddPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    final status = StatusColors.of(context);
+    return DeskCard(
+      padding: const EdgeInsets.fromLTRB(2, 16, 2, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Text('QUICK ADD', style: _label(status)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Type the amount · Enter saves',
+                    textAlign: TextAlign.end,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: status.muted, fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const QuickAddSheet(embedded: true),
+        ],
+      ),
+    );
+  }
+}
+
+class _Recent extends StatelessWidget {
+  const _Recent({required this.ledger});
+
+  final Ledger ledger;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = StatusColors.of(context);
+    final recent = [...ledger.entries]
+      ..sort((a, b) {
+        final byDate = b.date.compareTo(a.date);
+        return byDate != 0 ? byDate : b.id.compareTo(a.id);
+      });
+    return DeskCard(
+      padding: const EdgeInsets.fromLTRB(10, 14, 10, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              children: [
+                Expanded(child: Text('RECENT', style: _label(status))),
+                TextButton(
+                  onPressed: () => openScreen(context, const EntriesScreen()),
+                  child: const Text('All entries'),
+                ),
+              ],
+            ),
+          ),
+          for (final e in recent.take(6)) EntryTile(ledger: ledger, entry: e),
+        ],
+      ),
+    );
+  }
+}

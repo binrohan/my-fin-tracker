@@ -1,3 +1,7 @@
+import '../core/device.dart';
+import '../desktop/desktop_settings.dart';
+import '../desktop/desktop_shell.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -335,7 +339,12 @@ Account defaultAccount(Ledger ledger, AccountType type) {
 }
 
 /// Opens a full screen above the tabs.
-Future<void> openScreen(BuildContext context, Widget screen) => Navigator.of(
-  context,
-  rootNavigator: true,
-).push(MaterialPageRoute<void>(builder: (_) => screen));
+/// On a computer it is kept at a readable width in the middle.
+Future<void> openScreen(BuildContext context, Widget screen) =>
+    Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute<void>(
+        builder: (_) => isDesktopLayout && screen is! DesktopSettingsScreen
+            ? DesktopPage(maxWidth: 960, child: screen)
+            : screen,
+      ),
+    );

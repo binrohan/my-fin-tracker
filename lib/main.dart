@@ -7,6 +7,7 @@ import 'app/appearance.dart';
 import 'app/integrations.dart';
 import 'app/router.dart';
 import 'app/theme.dart';
+import 'core/device.dart';
 
 void main() {
   // The bundled fonts are under the SIL Open Font License; list it on the
@@ -22,6 +23,16 @@ void main() {
   runApp(const ProviderScope(child: MyFinTrackerApp()));
 }
 
+/// On a computer, sheets (Quick add, Pay, Move…) open at a phone-like width
+/// at the bottom of the window instead of across all of it.
+ThemeData _forDevice(ThemeData theme) => !isDesktopLayout
+    ? theme
+    : theme.copyWith(
+        bottomSheetTheme: theme.bottomSheetTheme.copyWith(
+          constraints: const BoxConstraints(maxWidth: 560),
+        ),
+      );
+
 class MyFinTrackerApp extends ConsumerWidget {
   const MyFinTrackerApp({super.key});
 
@@ -32,8 +43,10 @@ class MyFinTrackerApp extends ConsumerWidget {
       title: 'My Fin Tracker',
       debugShowCheckedModeBanner: false,
       themeMode: look.mode,
-      theme: buildTheme(Brightness.light, palette: look.palette),
-      darkTheme: buildTheme(Brightness.dark, palette: look.palette, pureBlack: look.pureBlack),
+      theme: _forDevice(buildTheme(Brightness.light, palette: look.palette)),
+      darkTheme: _forDevice(
+        buildTheme(Brightness.dark, palette: look.palette, pureBlack: look.pureBlack),
+      ),
       routerConfig: router,
       builder: (context, child) => AppIntegrations(child: child!),
     );

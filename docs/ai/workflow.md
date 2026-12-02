@@ -6,6 +6,14 @@
    (release/ is git-ignored). Signing: `android/key.properties` (git-ignored) → `myfin-release.jks`.
 3. Commit (no AI attribution), `git tag v<version>`.
 
+## Desktop builds
+- `.github/workflows/desktop.yml` runs on every `v*` tag: analyze + tests, then Windows
+  (windows-latest) and Linux (ubuntu) release builds kept as workflow artifacts. Flutter pinned
+  to the local version (3.47.6); keep them in step. This machine can't build either (no Windows;
+  Linux needs `clang cmake ninja-build pkg-config libgtk-3-dev`, which needs the owner's sudo).
+- Check a run: `gh run list --workflow desktop.yml -R binrohan/my-fin-tracker` (if gh can see the
+  repo) or the Actions page.
+
 ## Pushing to GitHub
 - Remote `origin` = github.com/binrohan/my-fin-tracker (public; GitHub Pages serves `/docs`:
   binrohan.github.io/my-fin-tracker — home, privacy, terms, user manual).

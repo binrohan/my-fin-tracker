@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/device.dart';
 import '../core/period.dart';
 import '../data/database.dart';
 import '../data/ledger_repository.dart';
@@ -40,7 +41,8 @@ final smsInboxProvider = FutureProvider<List<SmsMessage>>((ref) async {
     ),
   );
   final from = DateTime.tryParse(since ?? '');
-  if (from == null || !await SmsInbox.hasPermission()) return const [];
+  // Bank and bKash messages are read on the phone only.
+  if (!isAndroid || from == null || !await SmsInbox.hasPermission()) return const [];
   return SmsInbox.read(from);
 });
 

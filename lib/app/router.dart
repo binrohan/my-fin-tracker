@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../app/theme.dart';
+import '../core/device.dart';
+import '../desktop/desktop_home.dart';
+import '../desktop/desktop_shell.dart';
 import '../features/home/home_screen.dart';
 import '../features/quick_add/quick_add_sheet.dart';
 import '../features/more/more_screen.dart';
@@ -16,16 +19,28 @@ final router = GoRouter(
   initialLocation: '/',
   routes: [
     StatefulShellRoute.indexedStack(
-      builder: (context, state, shell) => AppShell(shell: shell),
+      // A computer gets its own frame and Home; the other tabs are the
+      // phone's screens at a readable width.
+      builder: (context, state, shell) =>
+          isDesktopLayout ? DesktopShell(shell: shell) : AppShell(shell: shell),
       branches: [
         for (final (path, screen) in [
-          ('/', const HomeScreen()),
+          ('/', null),
           ('/spend', const SpendScreen()),
           ('/save', const SaveScreen()),
           ('/more', const MoreScreen()),
         ])
           StatefulShellBranch(
-            routes: [GoRoute(path: path, builder: (_, _) => screen)],
+            routes: [
+              GoRoute(
+                path: path,
+                builder: (_, _) => screen == null
+                    ? (isDesktopLayout ? const DesktopHome() : const HomeScreen())
+                    : isDesktopLayout
+                    ? DesktopPage(child: screen)
+                    : screen,
+              ),
+            ],
           ),
       ],
     ),

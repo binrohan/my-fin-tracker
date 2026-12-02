@@ -4,6 +4,8 @@ import 'dart:math';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../core/device.dart';
+
 /// Where the cloud copy lives: a Supabase Postgres database (rows) and
 /// Supabase Storage through its S3 endpoint (receipt photos, backups).
 ///
@@ -210,7 +212,9 @@ class CloudFiles {
 
   final Directory folder;
 
-  static Future<CloudFiles> onDevice() async => CloudFiles(await getApplicationSupportDirectory());
+  static Future<CloudFiles> onDevice() async => CloudFiles(
+    isDesktopPlatform ? await desktopDataDir() : await getApplicationSupportDirectory(),
+  );
 
   File get _config => File('${folder.path}/cloud.json');
   File get _state => File('${folder.path}/cloud_state.json');

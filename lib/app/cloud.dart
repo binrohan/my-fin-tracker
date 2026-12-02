@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../core/device.dart';
 import '../data/auto_backup.dart';
 import '../data/backup.dart';
 import '../data/cloud_config.dart';
@@ -17,7 +18,7 @@ final cloudFilesProvider = FutureProvider<CloudFiles>((ref) => CloudFiles.onDevi
 
 /// This app's id, which names its book in the cloud.
 final appIdProvider = FutureProvider<String>(
-  (ref) async => (await PackageInfo.fromPlatform()).packageName,
+  (ref) async => isDesktopPlatform ? desktopBook() : (await PackageInfo.fromPlatform()).packageName,
 );
 
 /// Opens the cloud database and storage; replaced with fakes in tests.

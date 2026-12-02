@@ -340,6 +340,19 @@ Needs two devices with the **dev** app, both connected to the same Supabase proj
 - [ ] Repeat, but choose **Use this device's data** → B loads A's data when opened.
 - [ ] Dark mode on A only: B stays light after syncing. Change the leftover rule on A: B gets it.
 
+## 35. New in 1.13.0: the desktop app (Windows, Linux)
+
+Get the build from GitHub → Actions → "Desktop build" for tag v1.13.0 → Artifacts (Windows zip, Linux tar.gz). Unzip anywhere and run `my_fin_tracker.exe` / `my_fin_tracker`. These builds use the **production** book; try it with a test Supabase project first if you are unsure.
+- [ ] Window title "My Fin Tracker", the green ৳ icon in the taskbar; the window can't be made smaller than about 1024 × 680.
+- [ ] Settings (gear, bottom left) → Backup & restore → Connect Supabase (same details as the phone). An empty PC loads the phone's data by itself: "Loaded the newer data from Phone".
+- [ ] Home matches the phone: Left to spend after bills, Left to spend, Spent of budget, Floating, bills.
+- [ ] Quick add on Home: type 350, click a category, Enter → saved, the form is empty again; the phone gets it after it syncs (switch back to the phone app).
+- [ ] Over-budget category → "Move budget to cover it"; a bill → Pay; Floating → Move to a pot; on the salary day "Has your salary arrived?" → Yes, record it.
+- [ ] Ctrl+N opens Quick add on any tab; Ctrl+Shift+D switches dark mode; the phone stays as it was.
+- [ ] Settings: App lock (Windows Hello) on → close and reopen asks for it. Linux says the lock isn't available.
+- [ ] Sync button at the top right shows "Synced today, hh:mm"; click → syncs.
+- [ ] Receipt: Quick add → note field photo icon → a file chooser opens (no camera).
+
 ## Issues
 
 | # | Section | What I did | Expected | What happened |

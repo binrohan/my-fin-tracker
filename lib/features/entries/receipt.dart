@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../app/providers.dart';
+import '../../core/device.dart';
 import '../../app/theme.dart';
 import '../../data/database.dart';
 import '../../ui/forms.dart';
@@ -12,28 +13,31 @@ import '../../ui/forms.dart';
 /// Asks for a photo from the camera or the gallery and keeps a copy in the
 /// receipts folder. Returns the new file name, or null if cancelled.
 Future<String?> takeReceiptPhoto(BuildContext context, WidgetRef ref) async {
-  final source = await showModalBottomSheet<ImageSource>(
-    useRootNavigator: true,
-    context: context,
-    showDragHandle: true,
-    builder: (context) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            leading: const Icon(Icons.photo_camera_outlined),
-            title: const Text('Take a photo'),
-            onTap: () => Navigator.pop(context, ImageSource.camera),
+  // A computer has no camera to take it with: choose a photo file.
+  final source = isDesktopPlatform
+      ? ImageSource.gallery
+      : await showModalBottomSheet<ImageSource>(
+          useRootNavigator: true,
+          context: context,
+          showDragHandle: true,
+          builder: (context) => SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.photo_camera_outlined),
+                  title: const Text('Take a photo'),
+                  onTap: () => Navigator.pop(context, ImageSource.camera),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.photo_library_outlined),
+                  title: const Text('Choose from gallery'),
+                  onTap: () => Navigator.pop(context, ImageSource.gallery),
+                ),
+              ],
+            ),
           ),
-          ListTile(
-            leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('Choose from gallery'),
-            onTap: () => Navigator.pop(context, ImageSource.gallery),
-          ),
-        ],
-      ),
-    ),
-  );
+        );
   if (source == null) return null;
   // Small enough to keep backups light, sharp enough to read a receipt.
   final picked = await ImagePicker().pickImage(

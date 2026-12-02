@@ -1,6 +1,7 @@
 # My Fin Tracker — notes for AI assistants
 
-Personal finance app, **Android only** (Galaxy S24), Flutter. Offline, data on the phone.
+Personal finance app, Android (Galaxy S24) + Windows/Linux desktop (1.13.0), Flutter. Data on
+each device, shared through the owner's Supabase (hand-off sync, only while the app is open).
 Owner: Rohan BK. Currency ৳ BDT, lakh grouping (1,23,456). Months start on the 1st.
 
 ## Hard rules
@@ -23,6 +24,7 @@ Owner: Rohan BK. Currency ৳ BDT, lakh grouping (1,23,456). Months start on the
 ~/dev/flutter/bin/dart format -l 100 lib test        # project width is 100, not 80
 ~/dev/flutter/bin/dart run build_runner build        # after changing lib/data/database.dart
 tool/build_release.sh                                 # release (arm64) + debug APKs into release/
+python3 tool/make_desktop_icons.py                    # Windows .ico + Linux icon from the phone's ৳
 ```
 Build uses JDK 21 (set via `flutter config --jdk-dir`); don't change the user's JAVA_HOME.
 
@@ -34,6 +36,8 @@ Build uses JDK 21 (set via `flutter config --jdk-dir`); don't change the user's 
   mirror, only while the app is open; `lib/app/cloud.dart` runs it), `receipts.dart`,
   `sms_inbox.dart`, `metal_prices.dart`.
 - `lib/features/<screen>/` one folder per screen; `lib/app/` theme, router, providers, widgets/lock.
+- `lib/desktop/` Windows/Linux UI (own Home, shell, Settings); `lib/core/device.dart` platform
+  checks and desktop data folder. Phone UI must not change when touching desktop code.
 - `android/app/src/main/kotlin/.../` MainActivity (SMS channel) and 3 home-screen widgets.
 - Docs: `docs/user-manual.html` (users), `docs/UAT-checklist.md` (sections per version), `design/`.
 

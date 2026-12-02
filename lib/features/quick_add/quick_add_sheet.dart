@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
@@ -67,7 +68,11 @@ bool canEditInQuickAdd(Entry e) =>
     (e.type == EntryType.move && e.categoryId == null);
 
 class QuickAddSheet extends ConsumerStatefulWidget {
-  const QuickAddSheet({super.key, this.editing, this.prefill, this.mode});
+  const QuickAddSheet({super.key, this.editing, this.prefill, this.mode, this.embedded = false});
+
+  /// Always open in a panel (desktop Home): typed on the keyboard, no number
+  /// pad, and cleared for the next entry after saving instead of closing.
+  final bool embedded;
 
   final Entry? editing;
   final QuickAddPrefill? prefill;
@@ -364,7 +369,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     if (_mode == QuickAddMode.expense) await repo.setSetting(_lastExpensePot, potSetting(_from));
     if (_mode == QuickAddMode.income) await repo.setSetting(_lastIncomePot, potSetting(_to));
 
-    navigator.pop(true);
+    if (!widget.embedded) navigator.pop(true);
     final what = switch (_mode) {
       QuickAddMode.move => 'Moved ${formatTaka(amount)}',
       QuickAddMode.income when editing == null && _incomeGoesTo(ledger) == IncomeTo.unplanned =>
@@ -379,6 +384,40 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(what)));
+    if (widget.embedded && mounted) _clear();
+  }
+
+  /// Ready for the next entry (the panel stays open); the account stays.
+  void _clear() => setState(() {
+    _typed = '';
+    _note.clear();
+    _categoryId = null;
+    _major = false;
+    _trackerId = null;
+    _receipt = null;
+    _receiptSaved = false;
+    _saving = false;
+    _date = ref.read(todayProvider);
+  });
+
+  /// Digits, "." and Backspace type the amount; Enter saves.
+  KeyEventResult _onKey(Ledger ledger, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
+      if (_canSave) _save(ledger);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.backspace) {
+      _key('⌫');
+      return KeyEventResult.handled;
+    }
+    final c = event.character;
+    if (c != null && RegExp(r'^[0-9.]$').hasMatch(c)) {
+      _key(c);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   /// Where new income goes: a type in the Monthly plan as planned (held for
@@ -440,7 +479,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         'Save ${formatTaka(_amount)} as ${ledger.categories[_categoryId]!.name}',
     };
 
-    return Padding(
+    final body = Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -569,7 +608,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                     : null,
               ),
             ),
-            _Keypad(onKey: _key),
+            if (!widget.embedded) _Keypad(onKey: _key),
             FilledButton(
               onPressed: _canSave ? () => _save(ledger) : null,
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
@@ -579,6 +618,8 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         ),
       ),
     );
+    // Typing works on a computer everywhere, the panel or the sheet.
+    return Focus(autofocus: true, onKeyEvent: (_, e) => _onKey(ledger, e), child: body);
   }
 }
 

@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../core/device.dart';
+
 import '../ledger/ledger.dart';
 import '../ledger/reminders.dart';
 import 'backup.dart';
@@ -23,7 +25,9 @@ class AutoBackup {
   final Duration every;
 
   static Future<Directory> defaultFolder() async {
-    final base = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
+    final base = isDesktopPlatform
+        ? await desktopDataDir()
+        : await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
     return Directory('${base.path}/backups');
   }
 

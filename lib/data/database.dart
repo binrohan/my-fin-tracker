@@ -1,6 +1,8 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
+import '../core/device.dart';
+
 import '../ledger/enums.dart';
 import 'default_data.dart';
 
@@ -247,7 +249,12 @@ class Settings extends Table {
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openOnDevice());
 
-  static QueryExecutor _openOnDevice() => driftDatabase(name: 'my_fin_tracker');
+  /// Android keeps the database where it has always been (real data); a
+  /// computer keeps it in the app's private folder ([desktopDataDir]).
+  static QueryExecutor _openOnDevice() => driftDatabase(
+    name: 'my_fin_tracker',
+    native: isDesktopPlatform ? const DriftNativeOptions(databaseDirectory: desktopDataDir) : null,
+  );
 
   @override
   int get schemaVersion => 9;

@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../core/device.dart';
+
 /// Receipt photos, kept as files in the app's own folder. An entry holds
 /// only the file name; backups carry the photos with the data.
 class ReceiptStore {
@@ -10,8 +12,12 @@ class ReceiptStore {
 
   final Directory folder;
 
-  static Future<ReceiptStore> onDevice() async =>
-      ReceiptStore(Directory('${(await getApplicationDocumentsDirectory()).path}/receipts'));
+  static Future<ReceiptStore> onDevice() async => ReceiptStore(
+    Directory(
+      '${(isDesktopPlatform ? await desktopDataDir() : await getApplicationDocumentsDirectory()).path}'
+      '/receipts',
+    ),
+  );
 
   /// Names are made by [add]; anything else (a path, "..") is refused so a
   /// backup can't write outside the folder.

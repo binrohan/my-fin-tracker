@@ -139,6 +139,24 @@ direct Postgres over the Supabase **Session pooler** URI + Supabase Storage via 
 - TLS is `SslMode.require` (encrypted, certificate not verified, as Npgsql Require in Ledger).
   Pinning Supabase's root CA (`verifyFull` + SecurityContext) is a possible hardening.
 
+## Desktop (1.13.0; lib/desktop/, lib/core/device.dart, windows/, linux/)
+- Same project, two UIs. `isDesktopLayout` (from `defaultTargetPlatform`, so tests choose it with
+  `debugDefaultTargetPlatformOverride`) picks `DesktopShell` + `DesktopHome` in the router; Spend,
+  Save, More and everything `openScreen` opens are the phone screens in `DesktopPage` (max width).
+  Sheets get `maxWidth: 560` via the theme (`main.dart _forDevice`). Owner's design: canvas
+  https://claude.ai/artifact/VsPj6gEzctaYQkJw88XY35 page "Combined".
+- `isDesktopPlatform` / `isAndroid` / `canLock` (from `Platform`) guard plugins: quick_actions,
+  home_widget, SMS are Android only; app lock on Android + Windows (Hello), never on Linux.
+- Desktop data in `desktopDataDir()` = app support dir (`%APPDATA%\My Fin Tracker\My Fin Tracker`,
+  `~/.local/share/com.myfin.my_fin_tracker`), debug builds in its `dev/` subfolder: database,
+  receipts, cloud files, auto backups. Android paths unchanged (real data). Cloud book on desktop:
+  release → production book, debug → dev book (`desktopBook()`).
+- `QuickAddSheet(embedded: true)`: the Home panel; no keypad, keys type the amount (also in the
+  sheet), Enter saves, cleared after save instead of popping.
+- Icons from the phone's vector by `tool/make_desktop_icons.py` (Pillow): Windows .ico, Linux
+  `linux/runner/app_icon.png` (installed to bundle `data/`, set in `my_application.cc`).
+- Window: 1440×900 default, min 1024×680 (Windows `WM_GETMINMAXINFO`, Linux size request).
+
 ## Schema history (lib/data/database.dart; fixtures in test/fixtures)
 2 investments/purchases/trackers · 3 categories.savings_fund_id · 4 slots + budget_moves ·
 5 entries.receipt · 6 entries.budget_save · 7 tracker_amounts · 8 data only: fund names, Misc (`setupFloatingAndMisc`, also run after a restore) ·
