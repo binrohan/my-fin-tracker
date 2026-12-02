@@ -179,9 +179,9 @@ void main() {
     await run(tester, () => controller(tester).syncNow());
     await tester.pumpAndSettle();
     expect(find.text('Needs you'), findsOneWidget);
-    expect(find.textContaining('another phone'), findsOneWidget);
-    expect(find.text('Restore from cloud'), findsOneWidget);
-    expect(find.text('Use this phone\'s data'), findsOneWidget);
+    expect(find.textContaining('The cloud already has data (another device'), findsOneWidget);
+    expect(find.text('Use the cloud copy'), findsOneWidget);
+    expect(find.text('Use this device\'s data'), findsOneWidget);
     expect(find.text('Sync now'), findsNothing);
     expect(cloud.books_['com.myfin.my_fin_tracker']!.device, 'other-phone');
   });

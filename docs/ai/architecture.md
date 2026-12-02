@@ -110,12 +110,24 @@ direct Postgres over the Supabase **Session pooler** URI + Supabase Storage via 
   id; month_closes `year-month`; investment_details accountId; settings key. hash = sha1 of
   the row's jsonEncode; sync sends rows whose hash differs (400 per statement via
   `jsonb_array_elements`) and deletes keys the phone no longer has, in one transaction.
-- **Guards** (`SyncOutcome.blocked*`, card says "Needs you"): cloud book written by another
-  device id and not at the `synced_at` this phone last wrote/adopted → ask (Restore from cloud /
-  Use this phone's data = `force`); phone has 0 entries but cloud has some → ask; cloud
-  schema_version > app's → never written. After any restore `adoptCloudCopy()` + sync.
+- **Hand-off (1.12.0).** `cloud_synced.json` = hashes of the shared rows at this device's last
+  sync. Cloud `synced_at` ≠ this device's `lastSyncAt` (someone else wrote) → if local hashes ==
+  synced hashes (no own changes), or never synced and 0 entries: `_pull` = open the live copy,
+  `beforeReplace` (AutoBackup.run), `Backup.restore` keeping this device's own settings →
+  `SyncOutcome.pulled` (snackbar from `AppIntegrations._onCloud`, counted by `CloudStatus.pulls`);
+  else `blockedOtherPhone` → "Use the cloud copy" (`pullNow`) / "Use this device's data"
+  (`force`). Own lastSyncAt == cloud → push. 0 entries but cloud has some → `blockedEmpty`.
+  Cloud schema_version > app's → never written. After a manual restore `adoptCloudCopy()` + sync.
+- A sync writes the cloud only when rows differ (or no book / schema changed): re-stamping
+  `synced_at` after a mere load would make two open devices load each other forever.
+- `CloudSync.deviceSettings` (theme_*, app_lock, sms_*, home_collapsed, last_backup_at,
+  last_auto_backup_at, auto_backup_off) never go to the cloud; a pull keeps the device's own.
+  `books.device_name` ("Phone", "Windows PC (HOST)") names the writer in messages.
+- Restoring photos merges: files already on the device stay, downloads add the rest (without
+  storage a restore used to empty the receipts folder).
 - **When:** only while open (owner's rule). `AppIntegrations`: load + sync on first ledger,
-  `changed()` on every later ledger emission (4 s debounce), sync on resume, timer cancelled on pause.
+  `changed()` on every later ledger emission (4 s debounce), sync on resume and every 2 minutes
+  while in front (`CloudSyncController.every`), timers cancelled on pause.
   No WorkManager/background.
 - **Storage** (optional): bucket `myfin-files` (private, created if missing). Receipts at
   `<book>/receipts/<name>` (uploaded once, never deleted: older backups may need them);

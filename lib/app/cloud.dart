@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../data/auto_backup.dart';
 import '../data/backup.dart';
 import '../data/cloud_config.dart';
 import '../data/cloud_sync.dart';
@@ -39,6 +41,26 @@ class CloudConnector {
 
 final cloudConnectorProvider = Provider<CloudConnector>((ref) => const CloudConnector());
 
+/// How this device is named to the others: "Phone", "Windows PC (OFFICE)".
+final deviceNameProvider = Provider<String>((ref) {
+  String host() {
+    try {
+      return Platform.localHostname;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  if (Platform.isAndroid) return 'Phone';
+  final kind = Platform.isWindows
+      ? 'Windows PC'
+      : Platform.isLinux
+      ? 'Linux PC'
+      : 'Computer';
+  final h = host();
+  return h.isEmpty ? kind : '$kind ($h)';
+});
+
 class CloudStatus {
   const CloudStatus({
     this.loaded = false,
@@ -48,6 +70,7 @@ class CloudStatus {
     this.outcome,
     this.remote,
     this.error,
+    this.pulls = 0,
   });
 
   final bool loaded;
@@ -57,6 +80,10 @@ class CloudStatus {
   final SyncOutcome? outcome;
   final CloudBook? remote;
   final String? error;
+
+  /// How many times another device's newer data was loaded here (each one
+  /// shows a message once).
+  final int pulls;
 
   bool get on => config != null;
   bool get blocked =>
@@ -73,6 +100,7 @@ class CloudStatus {
     CloudBook? remote,
     String? error,
     bool clearError = false,
+    int? pulls,
   }) => CloudStatus(
     loaded: loaded ?? this.loaded,
     config: config ?? this.config,
@@ -81,6 +109,7 @@ class CloudStatus {
     outcome: outcome ?? this.outcome,
     remote: remote ?? this.remote,
     error: clearError ? null : error ?? this.error,
+    pulls: pulls ?? this.pulls,
   );
 }
 
@@ -90,14 +119,22 @@ class CloudStatus {
 class CloudSyncController extends Notifier<CloudStatus> {
   static const debounce = Duration(seconds: 4);
 
+  /// While the app is open, a look every so often for another device's
+  /// changes (hand-off). Cheap when nothing changed.
+  static const every = Duration(minutes: 2);
+
   Timer? _timer;
+  Timer? _tick;
   bool _running = false;
   bool _again = false;
   bool _paused = false;
 
   @override
   CloudStatus build() {
-    ref.onDispose(() => _timer?.cancel());
+    ref.onDispose(() {
+      _timer?.cancel();
+      _tick?.cancel();
+    });
     return const CloudStatus();
   }
 
@@ -110,6 +147,13 @@ class CloudSyncController extends Notifier<CloudStatus> {
       config: await files.readConfig(),
       state: await files.readState(),
     );
+    _startTicking();
+  }
+
+  void _startTicking() {
+    _tick?.cancel();
+    if (!state.on || _paused) return;
+    _tick = Timer.periodic(every, (_) => syncNow());
   }
 
   Future<CloudSync> _sync(CloudConfig c, CloudDatabase db) async {
@@ -121,8 +165,14 @@ class CloudSyncController extends Notifier<CloudStatus> {
       files: files,
       book: await ref.read(appIdProvider.future),
       deviceId: await files.deviceId(),
+      deviceName: ref.read(deviceNameProvider),
       storage: connector.storage(c),
       receipts: await ref.read(receiptStoreProvider.future),
+      // A copy of this device's data is kept before another's replaces it.
+      beforeReplace: () async => AutoBackup(
+        ref.read(databaseProvider),
+        receipts: await ref.read(receiptStoreProvider.future),
+      ).run(folder: await AutoBackup.defaultFolder()),
     );
   }
 
@@ -148,10 +198,12 @@ class CloudSyncController extends Notifier<CloudStatus> {
   void paused() {
     _paused = true;
     _timer?.cancel();
+    _tick?.cancel();
   }
 
   void resumed() {
     _paused = false;
+    _startTicking();
     if (state.on) unawaited(syncNow());
   }
 
@@ -176,6 +228,7 @@ class CloudSyncController extends Notifier<CloudStatus> {
         remote: result.remote,
         state: await (await _files).readState(),
         clearError: true,
+        pulls: result.outcome == SyncOutcome.pulled ? state.pulls + 1 : null,
       );
     } on CloudException catch (e) {
       state = state.copyWith(busy: false, error: e.message);
@@ -216,11 +269,20 @@ class CloudSyncController extends Notifier<CloudStatus> {
     final files = await _files;
     await files.writeConfig(c);
     state = state.copyWith(config: c, clearError: true);
+    _startTicking();
+    await syncNow();
+  }
+
+  /// "Use the cloud copy" after both devices changed: loads the cloud's data
+  /// here (a backup of this device's data is made first).
+  Future<void> useCloudCopy() async {
+    await _with((s) => s.pullNow());
     await syncNow();
   }
 
   Future<void> turnOff() async {
     _timer?.cancel();
+    _tick?.cancel();
     await (await _files).clear();
     state = const CloudStatus(loaded: true);
   }

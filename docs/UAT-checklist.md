@@ -331,6 +331,15 @@ Needs a Supabase project of its own (see the manual, section 15). Test in the **
 - [ ] Moving dev data into production (when you decide to): in production → Restore from cloud → "Synced copy · My Fin (dev)" → Restore. Then production syncs its own book with that data.
 - [ ] **Turn off**: card back to Connect; the data stays in Supabase.
 
+## 34. New in 1.12.0: hand-off between devices
+
+Needs two devices with the **dev** app, both connected to the same Supabase project (they share the book `com.myfin.my_fin_tracker.dev`). Until the PC version exists, a second Android phone or an emulator stands in for the PC.
+- [ ] Device A: add an expense, wait ~5 s (synced). Device B (no changes of its own): open it → message "Loaded the newer data from Phone…", the expense is there.
+- [ ] Device B: change the expense's note; Device A: switch back to the app (or wait 2 minutes) → it loads B's change.
+- [ ] Both: put A in airplane mode, change something on A and something else on B; A back online and opened → **Needs you**: "Both this device and the cloud changed". **Use the cloud copy** → A shows B's data; Automatic backup has a new file from before.
+- [ ] Repeat, but choose **Use this device's data** → B loads A's data when opened.
+- [ ] Dark mode on A only: B stays light after syncing. Change the leftover rule on A: B gets it.
+
 ## Issues
 
 | # | Section | What I did | Expected | What happened |

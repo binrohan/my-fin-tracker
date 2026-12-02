@@ -425,7 +425,9 @@
         <li>It syncs <strong>only while the app is open</strong>: when it starts, a few seconds after each change, and when you come back to it. Nothing runs in the background. Offline is fine: it catches up next time.</li>
         <li>Every week a backup file also goes to Storage; the newest 8 are kept. They protect you from a mistake that sync would copy (for example deleting entries by accident).</li>
         <li>The password and keys stay only in this app on this phone. They are not in backups.</li>
-        <li><em>Needs you</em> means the cloud copy was written by another phone or an earlier install, or this phone is empty while the cloud is not. Choose <em>Restore from cloud</em> (keep the cloud's data) or <em>Use this phone's data</em> (replace the cloud copy). Nothing is sent until you choose.</li>
+        <li><strong>Several devices (hand-off):</strong> the cloud holds one copy of your books. When you open the app on a device and another device changed the data meanwhile, it loads the newer copy by itself, as long as this device has no changes of its own since its last sync. A message says so, and a backup of what was there is saved first (Automatic backup). While the app is open it also looks for changes every 2 minutes.</li>
+        <li><em>Needs you</em> means both this device and the cloud changed since the last sync (or the cloud already has data and this device has its own). Choose <em>Use the cloud copy</em> or <em>Use this device's data</em>. Nothing is sent or replaced until you choose. Don't add entries on two devices at the same time: changes are not merged.</li>
+        <li>Look and phone settings stay on each device: dark mode and colours, app lock, SMS suggestions and backup times. Money settings (plan, categories, leftover rule…) are shared.</li>
         <li>The production and dev apps each keep their own copy. <em>Restore from cloud</em> lists both, plus the weekly backup files.</li>
       </ul>
     </li>

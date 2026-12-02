@@ -21,11 +21,15 @@ class CloudBook {
     required this.device,
     required this.syncedAt,
     required this.counts,
+    this.deviceName = '',
   });
 
   final String book;
   final int schemaVersion;
   final String device;
+
+  /// "Phone", "Windows PC (OFFICE)": who wrote it, for messages.
+  final String deviceName;
 
   /// UTC, to the millisecond.
   final DateTime syncedAt;
@@ -158,6 +162,7 @@ class PgCloudDatabase implements CloudDatabase {
           'book text not null, tbl text not null, pk text not null, hash text not null, '
           'data jsonb not null, updated_at timestamptz not null default now(), '
           'primary key (book, tbl, pk))',
+      'alter table $schema.books add column if not exists device_name text not null default \'\'',
       'alter table $schema.books enable row level security',
       'alter table $schema.rows enable row level security',
     ]) {
@@ -168,7 +173,8 @@ class PgCloudDatabase implements CloudDatabase {
   @override
   Future<List<CloudBook>> books() => _guard(() async {
     final result = await _conn.execute(
-      'select book, schema_version, device, synced_at, counts from $schema.books order by book',
+      'select book, schema_version, device, synced_at, counts, device_name from $schema.books '
+      'order by book',
     );
     return [
       for (final r in result)
@@ -178,6 +184,7 @@ class PgCloudDatabase implements CloudDatabase {
           device: r[2] as String,
           syncedAt: (r[3] as DateTime).toUtc(),
           counts: _counts(r[4]),
+          deviceName: r[5] as String? ?? '',
         ),
     ];
   });
@@ -236,10 +243,11 @@ class PgCloudDatabase implements CloudDatabase {
       }
       await tx.execute(
         Sql.named(
-          'insert into $schema.books (book, schema_version, device, synced_at, counts) '
-          'values (@b, @v, @d, @t, @c) on conflict (book) do update set '
+          'insert into $schema.books (book, schema_version, device, synced_at, counts, device_name) '
+          'values (@b, @v, @d, @t, @c, @n) on conflict (book) do update set '
           'schema_version = excluded.schema_version, device = excluded.device, '
-          'synced_at = excluded.synced_at, counts = excluded.counts',
+          'synced_at = excluded.synced_at, counts = excluded.counts, '
+          'device_name = excluded.device_name',
         ),
         parameters: {
           'b': book,
@@ -247,6 +255,7 @@ class PgCloudDatabase implements CloudDatabase {
           'd': info.device,
           't': TypedValue(Type.timestampTz, info.syncedAt),
           'c': TypedValue(Type.jsonb, info.counts),
+          'n': info.deviceName,
         },
       );
     }),
@@ -277,12 +286,16 @@ enum SyncOutcome {
   /// The cloud already had everything.
   upToDate,
 
+  /// Another device changed the data and this one had no changes of its
+  /// own: the newer cloud copy was loaded here (hand-off).
+  pulled,
+
   /// This phone has no entries but the cloud does (a new phone or a
   /// reinstall): restore first, or the cloud copy would be wiped.
   blockedEmpty,
 
-  /// Another phone (or a reinstall) wrote this book since this phone last
-  /// synced: choose which copy to keep.
+  /// Another device wrote this book since this one last synced, and this
+  /// one has changes of its own (or never synced): choose which to keep.
   blockedOtherPhone,
 
   /// The cloud copy was made by a newer app version.
@@ -340,9 +353,11 @@ class CloudSync {
     required this.files,
     required this.book,
     required this.deviceId,
+    this.deviceName = '',
     this.storage,
     this.receipts,
     this.keepBackups = 8,
+    this.beforeReplace,
   });
 
   final AppDatabase db;
@@ -350,11 +365,35 @@ class CloudSync {
   final CloudFiles files;
   final String book;
   final String deviceId;
+
+  /// Shown on other devices: "Phone", "Windows PC (OFFICE)".
+  final String deviceName;
   final ObjectStore? storage;
   final ReceiptStore? receipts;
   final int keepBackups;
 
+  /// Runs before a newer cloud copy replaces this device's data (a safety
+  /// backup on the device).
+  final Future<void> Function()? beforeReplace;
+
   static const backupEvery = Duration(days: 7);
+
+  /// Settings that belong to one device (look, lock, SMS, backup times).
+  /// They never go to the cloud and a hand-off keeps this device's own.
+  static const deviceSettings = {
+    'theme_mode',
+    'theme_palette',
+    'theme_pure_black',
+    'app_lock',
+    'sms_on',
+    'sms_since',
+    'sms_handled',
+    'sms_senders',
+    'home_collapsed',
+    'last_backup_at',
+    'last_auto_backup_at',
+    'auto_backup_off',
+  };
 
   String get _receiptPrefix => '$book/receipts/';
   static String backupPrefix(String book) => '$book/backups/';
@@ -372,9 +411,35 @@ class CloudSync {
   static DateTime _ms(DateTime t) =>
       DateTime.fromMillisecondsSinceEpoch(t.millisecondsSinceEpoch, isUtc: true);
 
-  /// Makes the cloud match this phone. With [force], the checks that keep a
-  /// different cloud copy from being overwritten are skipped (after you
-  /// chose "Use this phone's data").
+  /// This device's rows that are shared through the cloud.
+  Future<Map<String, List<Map<String, dynamic>>>> _sharedRows() async {
+    final rows = await Backup.rows(db);
+    rows['settings'] = [
+      for (final r in rows['settings'] ?? const <Map<String, dynamic>>[])
+        if (!deviceSettings.contains(r['key'])) r,
+    ];
+    return rows;
+  }
+
+  static List<CloudRow> _cloudRows(Map<String, List<Map<String, dynamic>>> data) => [
+    for (final MapEntry(key: table, value: list) in data.entries)
+      for (final r in list) CloudRow(table, pkOf(table, r), hashOf(r), r),
+  ];
+
+  static bool _same(Map<String, String> a, Map<String, String> b) =>
+      a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
+
+  /// Hand-off sync. The cloud holds one copy of the books:
+  /// - nobody else wrote since this device's last sync: this device's
+  ///   changes are sent;
+  /// - another device wrote, and this one has no changes since its last
+  ///   sync (or has no entries at all and never synced): the newer copy is
+  ///   loaded here ([SyncOutcome.pulled]);
+  /// - both changed: nothing happens until you choose
+  ///   ([SyncOutcome.blockedOtherPhone]).
+  ///
+  /// With [force] (you chose "Use this device's data") the checks are skipped
+  /// and this device's data is sent.
   Future<SyncResult> sync({bool force = false, DateTime? now}) async {
     final at = _ms(now ?? DateTime.now());
     await cloud.ensureSchema();
@@ -383,30 +448,38 @@ class CloudSync {
       return SyncResult(SyncOutcome.blockedNewerApp, remote: remote);
     }
     final state = await files.readState();
-    final local = await Backup.rows(db);
+    final local = await _sharedRows();
+    final rows = _cloudRows(local);
+    final localHashes = {for (final r in rows) r.key: r.hash};
+    final entries = (local['entries'] ?? const []).length;
+
     if (!force && remote != null) {
-      final ours =
-          remote.device == deviceId ||
-          (state.lastSyncAt != null && remote.syncedAt.isAtSameMomentAs(state.lastSyncAt!));
-      if (!ours) return SyncResult(SyncOutcome.blockedOtherPhone, remote: remote);
-      if ((local['entries'] ?? const []).isEmpty && (remote.counts['entries'] ?? 0) > 0) {
+      final nobodyElse =
+          (state.lastSyncAt != null && remote.syncedAt.isAtSameMomentAs(state.lastSyncAt!)) ||
+          (remote.device == deviceId && state.lastSyncAt == null);
+      if (!nobodyElse) {
+        final synced = await files.readSynced();
+        final unchanged = synced != null && _same(localHashes, synced);
+        final fresh = state.lastSyncAt == null && entries == 0;
+        if (unchanged || fresh) {
+          await _pull(remote);
+          return SyncResult(SyncOutcome.pulled, remote: remote);
+        }
+        return SyncResult(SyncOutcome.blockedOtherPhone, remote: remote);
+      }
+      if (entries == 0 && (remote.counts['entries'] ?? 0) > 0) {
         return SyncResult(SyncOutcome.blockedEmpty, remote: remote);
       }
     }
 
-    final rows = [
-      for (final MapEntry(key: table, value: list) in local.entries)
-        for (final r in list) CloudRow(table, pkOf(table, r), hashOf(r), r),
-    ];
     final have = await cloud.hashes(book);
     final upserts = [
       for (final r in rows)
         if (have[r.key] != r.hash) r,
     ];
-    final keys = {for (final r in rows) r.key};
     final deletes = [
       for (final k in have.keys)
-        if (!keys.contains(k)) k,
+        if (!localHashes.containsKey(k)) k,
     ];
 
     var outcome = SyncOutcome.upToDate;
@@ -414,7 +487,6 @@ class CloudSync {
     if (upserts.isNotEmpty ||
         deletes.isNotEmpty ||
         remote == null ||
-        remote.device != deviceId ||
         remote.schemaVersion != db.schemaVersion) {
       await cloud.apply(
         book,
@@ -424,6 +496,7 @@ class CloudSync {
           book: book,
           schemaVersion: db.schemaVersion,
           device: deviceId,
+          deviceName: deviceName,
           syncedAt: at,
           counts: {for (final e in local.entries) e.key: e.value.length},
         ),
@@ -434,6 +507,7 @@ class CloudSync {
       newState = newState.copyWith(lastSyncAt: remote.syncedAt);
     }
     await files.writeState(newState);
+    await files.writeSynced(localHashes);
 
     final photos = await _uploadReceipts(local);
     if (photos > 0) {
@@ -446,6 +520,48 @@ class CloudSync {
       photos: photos,
       remote: remote,
     );
+  }
+
+  /// Loads [remote] (this app's book) over this device's data, keeping this
+  /// device's own settings, after [beforeReplace].
+  Future<void> _pull(CloudBook remote) async {
+    final contents = await open(CloudRestorePoint.live(remote));
+    await beforeReplace?.call();
+    final own = [
+      for (final s in await db.select(db.settings).get())
+        if (deviceSettings.contains(s.key)) s,
+    ];
+    final data = {
+      ...contents.data,
+      'settings': [
+        for (final r in contents.data['settings'] ?? const <Map<String, dynamic>>[])
+          if (!deviceSettings.contains(r['key'])) r,
+        for (final s in own) s.toJson(),
+      ],
+    };
+    await Backup.restore(
+      db,
+      BackupContents(contents.manifest, data, receipts: contents.receipts),
+      receipts: receipts,
+    );
+    final state = await files.readState();
+    final after = _cloudRows(await _sharedRows());
+    await files.writeState(state.copyWith(lastSyncAt: remote.syncedAt, rows: after.length));
+    await files.writeSynced({for (final r in after) r.key: r.hash});
+  }
+
+  /// "Use the cloud copy": loads this app's book from the cloud now.
+  Future<CloudBook?> pullNow() async {
+    await cloud.ensureSchema();
+    final remote = (await cloud.books()).where((b) => b.book == book).firstOrNull;
+    if (remote == null) return null;
+    if (remote.schemaVersion > db.schemaVersion) {
+      throw const CloudException(
+        'The cloud copy was made by a newer version of the app. Update the app first.',
+      );
+    }
+    await _pull(remote);
+    return remote;
   }
 
   /// Receipt photos the entries use that are not in storage yet. Photos
@@ -557,12 +673,17 @@ class CloudSync {
       if (bytes == null) throw const CloudException('That backup is no longer in the cloud.');
       contents = Backup.read(bytes);
     }
+    final names = Backup.receiptNames(contents.data);
     return BackupContents(
       contents.manifest,
       contents.data,
-      receipts: contents.receipts.isNotEmpty
-          ? contents.receipts
-          : await _downloadReceipts(point.bookId, Backup.receiptNames(contents.data)),
+      // Photos already on this device stay (storage may not have them yet,
+      // or may not be connected): a restore must never drop them.
+      receipts: {
+        ...?await receipts?.read(names),
+        ...await _downloadReceipts(point.bookId, names),
+        ...contents.receipts,
+      },
     );
   }
 

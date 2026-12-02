@@ -25,17 +25,41 @@ void main() {
   AppDatabase memoryDb() =>
       AppDatabase(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
 
-  CloudSync phone(AppDatabase d, String device, {String folder = 'a', ReceiptStore? photos}) =>
-      CloudSync(
-        db: d,
-        cloud: cloud,
-        files: CloudFiles(Directory('${dir.path}/$folder')),
-        book: book,
-        deviceId: device,
-        storage: store,
-        receipts: photos ?? receipts,
-        keepBackups: 3,
-      );
+  CloudSync phone(
+    AppDatabase d,
+    String device, {
+    String folder = 'a',
+    ReceiptStore? photos,
+    bool withStorage = true,
+    Future<void> Function()? before,
+  }) => CloudSync(
+    db: d,
+    cloud: cloud,
+    files: CloudFiles(Directory('${dir.path}/$folder')),
+    book: book,
+    deviceId: device,
+    deviceName: device == 'pc' ? 'Windows PC (OFFICE)' : 'Phone',
+    storage: withStorage ? store : null,
+    receipts: photos ?? receipts,
+    keepBackups: 3,
+    beforeReplace: before,
+  );
+
+  Future<void> note(AppDatabase d, String text) async {
+    final entry = await (d.select(d.entries)..limit(1)).getSingle();
+    await (d.update(
+      d.entries,
+    )..where((e) => e.id.equals(entry.id))).write(EntriesCompanion(note: Value(text)));
+  }
+
+  Future<String> firstNote(AppDatabase d) async =>
+      (await (d.select(d.entries)..limit(1)).getSingle()).note;
+
+  Future<void> setting(AppDatabase d, String key, String value) =>
+      d.into(d.settings).insertOnConflictUpdate(Setting(key: key, value: value));
+
+  Future<String?> settingOf(AppDatabase d, String key) async =>
+      (await (d.select(d.settings)..where((s) => s.key.equals(key))).getSingleOrNull())?.value;
 
   setUp(() async {
     db = memoryDb();
@@ -54,7 +78,10 @@ void main() {
     final s = phone(db, 'p1');
     final first = await s.sync(now: DateTime.utc(2026, 12, 2, 9));
     expect(first.outcome, SyncOutcome.synced);
-    final all = (await Backup.rows(db)).values.fold<int>(0, (n, l) => n + l.length);
+    final rows = await Backup.rows(db);
+    final all =
+        rows.values.fold<int>(0, (n, l) => n + l.length) -
+        rows['settings']!.where((r) => CloudSync.deviceSettings.contains(r['key'])).length;
     expect(first.sent, all);
     expect(cloud.books_[book]!.counts['entries'], greaterThan(0));
     expect((await s.files.readState()).rows, all);
@@ -89,28 +116,146 @@ void main() {
     expect(await Backup.rows(fresh), await Backup.rows(db));
   });
 
-  test('a new phone does not overwrite the cloud until you choose', () async {
+  test('a new, empty device loads the cloud copy by itself', () async {
     await phone(db, 'p1').sync(now: DateTime.utc(2026, 12, 1));
-    // A reinstall: empty app, new device id, no sync state.
+    final pc = memoryDb();
+    addTearDown(pc.close);
+    final r = await phone(pc, 'pc', folder: 'pc').sync();
+    expect(r.outcome, SyncOutcome.pulled);
+    expect(r.remote!.deviceName, 'Phone');
+    expect((await pc.select(pc.entries).get()).length, (await db.select(db.entries).get()).length);
+    expect(cloud.applies, 1, reason: 'loading does not write to the cloud');
+  });
+
+  test('hand-off: the other device loads changes when it has none of its own', () async {
+    final phoneSync = phone(db, 'p1');
+    await phoneSync.sync(now: DateTime.utc(2026, 12, 1, 9));
+    final pc = memoryDb();
+    addTearDown(pc.close);
+    final pcSync = phone(pc, 'pc', folder: 'pc');
+    expect((await pcSync.sync(now: DateTime.utc(2026, 12, 1, 10))).outcome, SyncOutcome.pulled);
+
+    // Work on the PC, then open the phone.
+    await note(pc, 'typed on the PC');
+    expect((await pcSync.sync(now: DateTime.utc(2026, 12, 1, 11))).outcome, SyncOutcome.synced);
+    expect(cloud.books_[book]!.deviceName, 'Windows PC (OFFICE)');
+    final r = await phoneSync.sync(now: DateTime.utc(2026, 12, 1, 12));
+    expect(r.outcome, SyncOutcome.pulled);
+    expect(await firstNote(db), 'typed on the PC');
+
+    // And back: the phone's next change reaches the PC.
+    await note(db, 'typed on the phone');
+    expect((await phoneSync.sync(now: DateTime.utc(2026, 12, 1, 13))).outcome, SyncOutcome.synced);
+    expect((await pcSync.sync(now: DateTime.utc(2026, 12, 1, 14))).outcome, SyncOutcome.pulled);
+    expect(await firstNote(pc), 'typed on the phone');
+
+    // Nothing changed anywhere: no more writes, no more loads.
+    final applies = cloud.applies;
+    expect((await pcSync.sync()).outcome, SyncOutcome.upToDate);
+    expect((await phoneSync.sync()).outcome, SyncOutcome.upToDate);
+    expect(cloud.applies, applies);
+  });
+
+  test('both devices changed: asks, and either choice works', () async {
+    final phoneSync = phone(db, 'p1');
+    await phoneSync.sync(now: DateTime.utc(2026, 12, 1, 9));
+    final pc = memoryDb();
+    addTearDown(pc.close);
+    final pcSync = phone(pc, 'pc', folder: 'pc');
+    await pcSync.sync(now: DateTime.utc(2026, 12, 1, 10));
+    await note(pc, 'PC version');
+    await pcSync.sync(now: DateTime.utc(2026, 12, 1, 11));
+    await note(db, 'phone version');
+
+    final r = await phoneSync.sync(now: DateTime.utc(2026, 12, 1, 12));
+    expect(r.outcome, SyncOutcome.blockedOtherPhone);
+    expect(await firstNote(db), 'phone version', reason: 'nothing replaced while asking');
+
+    // "Use the cloud copy".
+    await phoneSync.pullNow();
+    expect(await firstNote(db), 'PC version');
+    expect((await phoneSync.sync()).outcome, SyncOutcome.upToDate);
+
+    // Or "Use this device's data".
+    await note(db, 'phone wins');
+    await note(pc, 'PC again');
+    await pcSync.sync(now: DateTime.utc(2026, 12, 1, 13));
+    expect((await phoneSync.sync()).outcome, SyncOutcome.blockedOtherPhone);
+    expect((await phoneSync.sync(force: true)).outcome, SyncOutcome.synced);
+    // The PC has nothing new of its own since, so it simply loads it.
+    expect((await pcSync.sync()).outcome, SyncOutcome.pulled);
+    expect(await firstNote(pc), 'phone wins');
+  });
+
+  test('look, lock and SMS settings stay on each device', () async {
+    await setting(db, 'theme_mode', 'dark');
+    await setting(db, 'app_lock', 'true');
+    await setting(db, 'month_leftover', 'carry');
+    final phoneSync = phone(db, 'p1');
+    await phoneSync.sync();
+    expect(cloud.rows_[book]!.keys, isNot(contains('settings/theme_mode')));
+    expect(cloud.rows_[book]!.keys, contains('settings/month_leftover'));
+
+    final pc = memoryDb();
+    addTearDown(pc.close);
+    final pcSync = phone(pc, 'pc', folder: 'pc');
+    await pcSync.sync();
+    expect(await settingOf(pc, 'theme_mode'), isNull);
+    expect(await settingOf(pc, 'app_lock'), isNull);
+    expect(await settingOf(pc, 'month_leftover'), 'carry', reason: 'money settings travel');
+
+    await setting(pc, 'theme_mode', 'light');
+    await note(pc, 'from PC');
+    expect((await pcSync.sync()).outcome, SyncOutcome.synced);
+    expect((await phoneSync.sync()).outcome, SyncOutcome.pulled);
+    expect(await settingOf(db, 'theme_mode'), 'dark', reason: 'the phone keeps its own look');
+    expect(await settingOf(db, 'app_lock'), 'true');
+  });
+
+  test('a safety backup is made before another device\'s data replaces this one', () async {
+    await phone(db, 'p1').sync();
+    final pc = memoryDb();
+    addTearDown(pc.close);
+    var backups = 0;
+    await phone(pc, 'pc', folder: 'pc', before: () async => backups++).sync();
+    expect(backups, 1);
+  });
+
+  test('loading without storage keeps the photos already on the device', () async {
+    final photo = File('${dir.path}/shot.jpg')..writeAsBytesSync(List.filled(50, 3));
+    final name = await receipts.add(photo, now: DateTime(2026, 12, 1));
+    final entry = await (db.select(db.entries)..limit(1)).getSingle();
+    await (db.update(
+      db.entries,
+    )..where((e) => e.id.equals(entry.id))).write(EntriesCompanion(receipt: Value(name)));
+    final s = phone(db, 'p1', withStorage: false);
+    await s.sync();
+    await note(db, 'changed elsewhere');
+    // Pretend the PC wrote it: the phone has no changes of its own since.
+    await s.sync();
+    final other = phone(db, 'pc', folder: 'pc', withStorage: false);
+    await other.sync(force: true);
+    await s.pullNow();
+    expect(receipts.file(name).existsSync(), isTrue);
+  });
+
+  test('restoring a cloud copy, then adopting it, sends it without asking', () async {
+    await phone(db, 'p1').sync(now: DateTime.utc(2026, 12, 1));
     final fresh = memoryDb();
     addTearDown(fresh.close);
+    await loadSampleData(fresh);
     final s = phone(fresh, 'p2', folder: 'b');
-    final r = await s.sync();
-    expect(r.outcome, SyncOutcome.blockedOtherPhone);
-    expect(cloud.applies, 1);
-
-    // Restoring the cloud copy, then adopting it: syncs without asking.
+    expect((await s.sync()).outcome, SyncOutcome.blockedOtherPhone, reason: 'it has its own data');
     await Backup.restore(fresh, await s.open((await s.restorePoints()).first));
     await s.adoptCloudCopy();
+    await note(fresh, 'after restore');
     expect((await s.sync()).outcome, SyncOutcome.synced);
     expect(cloud.books_[book]!.device, 'p2');
-
-    // The first phone has been replaced now: it is asked too.
-    expect((await phone(db, 'p1').sync()).outcome, SyncOutcome.blockedOtherPhone);
   });
 
   test('"Use this phone\'s data" forces it through', () async {
     await phone(db, 'p1').sync();
+    await note(db, 'changed');
     final r = await phone(db, 'p2', folder: 'b').sync(force: true);
     expect(r.outcome, SyncOutcome.synced);
     expect(cloud.books_[book]!.device, 'p2');

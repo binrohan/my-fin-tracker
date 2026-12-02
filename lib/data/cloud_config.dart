@@ -215,6 +215,7 @@ class CloudFiles {
   File get _config => File('${folder.path}/cloud.json');
   File get _state => File('${folder.path}/cloud_state.json');
   File get _device => File('${folder.path}/device_id');
+  File get _synced => File('${folder.path}/cloud_synced.json');
 
   Future<Map<String, dynamic>?> _read(File f) async {
     try {
@@ -245,9 +246,19 @@ class CloudFiles {
     await _state.writeAsString(jsonEncode(s.toJson()), flush: true);
   }
 
+  /// "table/pk" → hash of every shared row as it was at this device's last
+  /// sync; null if unknown. Tells this device's own changes apart.
+  Future<Map<String, String>?> readSynced() async =>
+      (await _read(_synced))?.map((k, v) => MapEntry(k, '$v'));
+
+  Future<void> writeSynced(Map<String, String> hashes) async {
+    await folder.create(recursive: true);
+    await _synced.writeAsString(jsonEncode(hashes), flush: true);
+  }
+
   /// Turning the cloud off forgets the password, keys and sync state.
   Future<void> clear() async {
-    for (final f in [_config, _state]) {
+    for (final f in [_config, _state, _synced]) {
       if (await f.exists()) await f.delete();
     }
   }

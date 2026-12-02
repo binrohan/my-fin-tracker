@@ -105,6 +105,23 @@ class _AppIntegrationsState extends ConsumerState<AppIntegrations> with WidgetsB
     _pendingMode = null;
   }
 
+  /// Says so when another device's newer data was loaded here.
+  void _onCloud(CloudStatus? before, CloudStatus now) {
+    if (now.pulls <= (before?.pulls ?? 0)) return;
+    final context = rootNavigatorKey.currentContext;
+    if (context == null || !context.mounted) return;
+    final from = now.remote?.deviceName ?? '';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 6),
+        content: Text(
+          'Loaded the newer data from ${from.isEmpty ? 'your other device' : from}. '
+          'A backup of what was here is in Automatic backup.',
+        ),
+      ),
+    );
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
@@ -345,6 +362,7 @@ class _AppIntegrationsState extends ConsumerState<AppIntegrations> with WidgetsB
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(cloudSyncProvider, _onCloud);
     ref.listen(ledgerProvider, (_, next) {
       final ledger = next.value;
       if (ledger != null) _onLedger(ledger);

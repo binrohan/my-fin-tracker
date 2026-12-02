@@ -1,6 +1,11 @@
 # Status (update when it changes)
 
-- Current version: **1.11.0** (schema 9). 1.11.0 (owner asked 2026-12-02): Google Drive removed;
+- Current version: **1.12.0** (schema 9). 1.12.0: hand-off sync between devices (owner chose
+  hand-off over merge, 2026-12-02): a device with no own changes loads the newer cloud copy (after
+  a local auto backup), both changed → ask; device-only settings never synced. Next (agreed plan):
+  1.13.0 desktop app (Windows/Linux, own UI from the canvas https://claude.ai/artifact/VsPj6gEzctaYQkJw88XY35
+  page "Combined"), 1.14.0 in-app update + GitHub release workflow on a version tag.
+  1.11.0 (owner asked 2026-12-02): Google Drive removed;
   cloud sync to the owner's Supabase (same approach as ~/Projects/ledger), only while the app is
   open; receipts + weekly .mft in Supabase Storage. Kept: Make a backup, Automatic backup,
   Restore. Not tested against a real Supabase project yet (needs the owner's URI/keys): UAT 33.

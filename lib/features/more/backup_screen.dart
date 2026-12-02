@@ -158,15 +158,33 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   Future<void> _keepPhoneData() async {
     final ok = await confirm(
       context,
-      title: 'Replace the cloud copy with this phone\'s data?',
+      title: 'Replace the cloud copy with this device\'s data?',
       body:
-          'The synced copy in the cloud becomes what is on this phone now. Weekly backups '
-          'already in the cloud stay, and can still be restored.',
-      action: 'Use this phone\'s data',
+          'The synced copy in the cloud becomes what is on this device now; your other '
+          'devices load it the next time they open. Weekly backups already in the cloud stay, '
+          'and can still be restored.',
+      action: 'Use this device\'s data',
       destructive: true,
     );
     if (!ok) return;
     await ref.read(cloudSyncProvider.notifier).syncNow(force: true);
+  }
+
+  Future<void> _useCloudCopy() async {
+    final ok = await confirm(
+      context,
+      title: 'Load the cloud copy on this device?',
+      body:
+          'This device\'s data is replaced by the copy in the cloud. A backup of this device\'s '
+          'data is saved first (Automatic backup), so nothing is lost.',
+      action: 'Use the cloud copy',
+      destructive: true,
+    );
+    if (!ok) return;
+    await _run(() async {
+      await ref.read(cloudSyncProvider.notifier).useCloudCopy();
+      if (mounted) showSnack(context, 'Cloud copy loaded');
+    });
   }
 
   Future<void> _cloudOff() async {
@@ -200,9 +218,9 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         'This phone has no entries, but the cloud copy has '
             '${remote?.counts['entries'] ?? 0}. Restore it, or nothing is sent.',
       SyncOutcome.blockedOtherPhone =>
-        'The cloud copy was last written by another phone or an earlier install'
-            '${remote == null ? '' : ' (${when.format(remote.syncedAt.toLocal())}, '
-                      '${remote.counts['entries'] ?? 0} entries)'}. '
+        '${s.lastSyncAt == null ? 'The cloud already has data' : 'Both this device and the cloud changed since the last sync'}'
+            '${remote == null ? '' : ' (${remote.deviceName.isEmpty ? 'another device' : remote.deviceName}, '
+                      '${when.format(remote.syncedAt.toLocal())}, ${remote.counts['entries'] ?? 0} entries)'}. '
             'Choose which data to keep. Nothing is sent until you do.',
       SyncOutcome.blockedNewerApp =>
         'The cloud copy was made by a newer version of the app. Update the app to keep syncing.',
@@ -246,14 +264,14 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         else if (cloud.outcome == SyncOutcome.blockedEmpty ||
             cloud.outcome == SyncOutcome.blockedOtherPhone) ...[
           FilledButton.icon(
-            onPressed: _busy || cloud.busy ? null : _restoreFromCloud,
+            onPressed: _busy || cloud.busy ? null : _useCloudCopy,
             icon: const Icon(Icons.cloud_download_outlined),
-            label: const Text('Restore from cloud'),
+            label: const Text('Use the cloud copy'),
           ),
           OutlinedButton.icon(
             onPressed: _busy || cloud.busy ? null : _keepPhoneData,
-            icon: const Icon(Icons.phone_android),
-            label: const Text('Use this phone\'s data'),
+            icon: const Icon(Icons.devices),
+            label: const Text('Use this device\'s data'),
           ),
         ] else
           FilledButton.icon(
