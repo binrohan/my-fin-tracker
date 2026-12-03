@@ -389,6 +389,11 @@ Phone and PC:
 - [ ] Phone: the release APK is uploaded too (needs `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASS`).
 - [ ] (Changed after 1.15.2: the dev app is no longer released; install it with adb as before.)
 
+## 40. New in 1.15.3: release workflow without the dev app
+
+- [ ] Actions → Release v1.15.3 green: phone app, Windows zip and Linux tar.gz uploaded; GitHub release v1.15.3 has the 3 files; `myfin.releases` has the 1.15.3 row.
+- [ ] A device on 1.14.0+ with the cloud connected: More → About (phone) or the rail (PC) offers 1.15.3 → Update now works.
+
 ## Issues
 
 | # | Section | What I did | Expected | What happened |
