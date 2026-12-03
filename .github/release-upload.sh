@@ -22,16 +22,25 @@ curl -sS "${auth[@]}" -H 'content-type: application/json' \
 
 files='[]'
 for pair in "windows:MyFinTracker-$VERSION-windows-x64.zip" "linux:MyFinTracker-$VERSION-linux-x64.tar.gz" \
-            "android:my-fin-tracker-$VERSION-arm64.apk" "android-dev:my-fin-dev-$VERSION-debug.apk"; do
+            "android:my-fin-tracker-$VERSION-arm64.apk" "android-dev:my-fin-dev-$VERSION-arm64.apk"; do
   platform="${pair%%:*}"; name="${pair#*:}"; path="dist/$name"; key="$VERSION/$name"
   [ -f "$path" ] || { echo "::warning::$name was not built; the $platform app is not offered this version"; continue; }
+  size="$(stat -c%s "$path")"
+  # Supabase's free plan refuses files over 50 MB (a Pro project can raise its limit).
+  if [ "$size" -gt $((50 * 1024 * 1024)) ] && [ -z "${LARGE_FILES_OK:-}" ]; then
+    echo "::warning::$name is $((size / 1024 / 1024)) MB, over Supabase's 50 MB file limit: the $platform app is not offered this version"
+    continue
+  fi
   echo "Uploading $name…"
-  curl -fsS "${auth[@]}" -H 'x-upsert: true' -H 'content-type: application/octet-stream' \
-    --data-binary @"$path" "$api/object/$bucket/$key" >/dev/null
+  if ! curl -fsS "${auth[@]}" -H 'x-upsert: true' -H 'content-type: application/octet-stream' \
+    --data-binary @"$path" "$api/object/$bucket/$key" >/dev/null; then
+    echo "::warning::Supabase refused $name: the $platform app is not offered this version"
+    continue
+  fi
   signed="$(curl -fsS "${auth[@]}" -H 'content-type: application/json' -d "{\"expiresIn\":$year}" \
     "$api/object/sign/$bucket/$key" | jq -r '.signedURL // .signedUrl')"
   [ -n "$signed" ] && [ "$signed" != null ] || { echo "Could not make a download link for $name" >&2; exit 1; }
-  sha="$(sha256sum "$path" | cut -d' ' -f1)"; size="$(stat -c%s "$path")"
+  sha="$(sha256sum "$path" | cut -d' ' -f1)"
   files="$(jq -c --arg p "$platform" --arg n "$name" --arg u "$api$signed" --arg s "$sha" --argjson z "$size" \
     '. + [{platform:$p, name:$n, url:$u, sha256:$s, size:$z}]' <<<"$files")"
 done

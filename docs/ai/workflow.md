@@ -2,7 +2,7 @@
 
 ## Release
 1. Bump `version:` in pubspec.yaml (x.y.z+build; build always +1).
-2. `tool/build_release.sh` → `release/my-fin-tracker-<v>-arm64.apk` and `release/my-fin-dev-<v>-debug.apk`
+2. `tool/build_release.sh` → `release/my-fin-tracker-<v>-arm64.apk` and `release/my-fin-dev-<v>-arm64.apk`
    (release/ is git-ignored). Signing: `android/key.properties` (git-ignored) → `myfin-release.jks`.
 3. Commit (no AI attribution), `git tag v<version>`.
 
@@ -16,6 +16,11 @@
   `ANDROID_KEY_PASS` (store and key password are the same), `ANDROID_DEBUG_KEYSTORE_BASE64`
   (`base64 -w0 ~/.android/debug.keystore`: the dev app is signed with it, a different key
   can't update it in place), `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `MYFIN_CLOUD_DB`.
+- The dev app is released as a **profile** build (android/app/build.gradle.kts `profile`: .dev id,
+  debug key, debuggable), arm64 only: ~40 MB (Supabase free plan: 50 MB a file; debug ≈ 180 MB),
+  version code not raised by `--split-per-abi`, so a later `flutter run` debug install still
+  updates it. Never install a split-per-abi build of the dev app (version code +2000 = no way back
+  without uninstalling).
 - Windows CI needs `_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS` (windows/CMakeLists.txt)
   for local_auth_windows 2.0.2 on new MSVC; check again when that plugin updates.
 - This machine can't see the repo's Actions (`gh` has no access): ask the owner for the run
@@ -36,7 +41,7 @@
 ```bash
 adb devices                                  # phone must show "device"
 tool/dev_db_count.sh before                  # MUST print table counts first
-adb install -r release/my-fin-dev-<v>-debug.apk
+adb install -r release/my-fin-dev-<v>-arm64.apk
 adb install -r release/my-fin-tracker-<v>-arm64.apk
 adb shell monkey -p com.myfin.my_fin_tracker.dev -c android.intent.category.LAUNCHER 1
 tool/dev_db_count.sh after && diff /tmp/myfin-db/before.txt /tmp/myfin-db/after.txt

@@ -2,7 +2,7 @@
 # Builds My Fin Tracker on this (Linux) machine into release/, with the same file names as the
 # GitHub release:
 #   release/my-fin-tracker-<v>-arm64.apk        phone app (release key from android/key.properties)
-#   release/my-fin-dev-<v>-debug.apk            dev app (this machine's debug key)
+#   release/my-fin-dev-<v>-arm64.apk            dev app (profile build, this machine's debug key)
 #   release/MyFinTracker-<v>-linux-x64.tar.gz   Linux app (unpack anywhere, run ./my_fin_tracker)
 #
 # Usage:  tool/build.sh [android|linux|all] [--no-tests]      (default: all)
@@ -46,9 +46,11 @@ if [ "$what" = android ] || [ "$what" = all ]; then
     cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "release/my-fin-tracker-$version-arm64.apk"
     built+=("release/my-fin-tracker-$version-arm64.apk")
   fi
-  "$flutter" build apk --debug
-  cp build/app/outputs/flutter-apk/app-debug.apk "release/my-fin-dev-$version-debug.apk"
-  built+=("release/my-fin-dev-$version-debug.apk")
+  # Profile: compiled like the real app (~40 MB), still debuggable (row counts) and
+  # debug-signed, arm64 only so its version code stays the plain one.
+  "$flutter" build apk --profile --target-platform android-arm64
+  cp build/app/outputs/flutter-apk/app-profile.apk "release/my-fin-dev-$version-arm64.apk"
+  built+=("release/my-fin-dev-$version-arm64.apk")
 fi
 
 if [ "$what" = linux ] || [ "$what" = all ]; then

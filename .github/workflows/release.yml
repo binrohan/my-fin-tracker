@@ -107,8 +107,10 @@ jobs:
       - name: Build the dev app
         if: env.DEBUG_KEY == 'yes'
         run: |
-          flutter build apk --debug
-          cp build/app/outputs/flutter-apk/app-debug.apk "dist/my-fin-dev-$VERSION-debug.apk"
+          # Profile build: the dev app compiled like the real one (~40 MB; Supabase's free
+          # plan takes files up to 50 MB, a debug APK is ~180 MB), still debug-signed.
+          flutter build apk --profile --target-platform android-arm64
+          cp build/app/outputs/flutter-apk/app-profile.apk "dist/my-fin-dev-$VERSION-arm64.apk"
       - name: Remove the keys
         if: always()
         run: rm -rf "$RUNNER_TEMP/keys" android/key.properties ~/.android/debug.keystore

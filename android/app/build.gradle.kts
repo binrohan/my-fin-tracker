@@ -69,6 +69,16 @@ android {
             applicationIdSuffix = ".dev"
             resValue("string", "app_name", "My Fin (dev)")
         }
+        // The dev app as it is released (in-app update): compiled like the real
+        // app (small: Supabase takes files up to 50 MB; a debug APK is ~180 MB)
+        // but still debuggable and signed with the debug key, so it updates the
+        // installed dev app and tool/dev_db_count.sh can read its data.
+        getByName("profile") {
+            applicationIdSuffix = ".dev"
+            resValue("string", "app_name", "My Fin (dev)")
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = true
+        }
     }
 }
 
