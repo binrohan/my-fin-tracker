@@ -16,6 +16,8 @@
   `ANDROID_KEY_PASS` (store and key password are the same), `ANDROID_DEBUG_KEYSTORE_BASE64`
   (`base64 -w0 ~/.android/debug.keystore`: the dev app is signed with it, a different key
   can't update it in place), `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `MYFIN_CLOUD_DB`.
+- Windows CI needs `_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS` (windows/CMakeLists.txt)
+  for local_auth_windows 2.0.2 on new MSVC; check again when that plugin updates.
 - This machine can't see the repo's Actions (`gh` has no access): ask the owner for the run
   result, or the error text when red.
 - Local builds: `tool/build.sh [android|linux|all] [--no-tests]` → release/ with the release's

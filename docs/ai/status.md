@@ -1,6 +1,7 @@
 # Status (update when it changes)
 
-- Current version: **1.15.0** (schema 9). 1.15.0 (owner's PC feedback 2026-12-03): desktop
+- Current version: **1.15.1** (schema 9). 1.15.1: Windows build fix (v1.15.0's Windows job
+  failed on MSVC rejecting local_auth_windows' experimental coroutines). 1.15.0 (owner's PC feedback 2026-12-03): desktop
   Spend, Save (charts), Loans (own tab), More rebuilt to fill the screen; Home money bar fixed and
   shows this month's income split (plan); Income screen (fiscal year vs last year) on phone + PC.
   Linux app now builds on this machine (owner installed the tools). Open: sub-screens opened from

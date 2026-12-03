@@ -378,6 +378,11 @@ Phone and PC:
 - [ ] By type rows add up to the total; a refund shows under Other money in, not in the total.
 - [ ] ‹ goes to 2025-26 ("Income in 2025-26"); › back.
 
+## 38. New in 1.15.1: Windows build fixed
+
+- [ ] GitHub → Actions → Release for v1.15.1 is green (Windows too); the release has the Windows zip.
+- [ ] Windows: unzip, run, Windows Hello lock still works (Settings → App lock).
+
 ## Issues
 
 | # | Section | What I did | Expected | What happened |
