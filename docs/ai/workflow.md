@@ -13,7 +13,8 @@
 - Flutter in CI is pinned (`FLUTTER_VERSION` in release.yml) to the local 3.47.6: keep in step.
 - GitHub secrets (Settings → Secrets and variables → Actions), set by the owner:
   `ANDROID_KEYSTORE_BASE64` (`base64 -w0 myfin-release.jks`), `ANDROID_KEY_ALIAS`,
-  `ANDROID_KEY_PASS` (store and key password are the same). The dev app is NOT released
+  `ANDROID_KEY_PASS` (store and key password are the same; `ANDROID_KEY_PASSWORD` or
+  `ANDROID_STORE_PASSWORD` are accepted too, the names first given to the owner). The dev app is NOT released
   (owner, 2026-12-03): it is installed from this computer only (`adb install -r`).
   Also `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `MYFIN_CLOUD_DB`.
 - The dev app is built locally as a **profile** build (android/app/build.gradle.kts `profile`: .dev id,

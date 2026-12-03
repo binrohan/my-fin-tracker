@@ -1,6 +1,7 @@
 # Status (update when it changes)
 
-- Current version: **1.15.3** (schema 9). 1.15.3: same app; first release with the dev app left
+- Current version: **1.15.4** (schema 9). 1.15.4: same app; workflow takes the password secret
+  under either name and names missing secrets (v1.15.3 skipped the phone app: secrets not found). 1.15.3: same app; first release with the dev app left
   out of the workflow (owner). 1.15.2: the dev app is released as an arm64 profile
   build (~40 MB; the 181 MB debug APK was refused by Supabase's 50 MB limit, failing the whole
   upload); upload skips a refused file instead of failing. After 1.15.2 (owner): the dev app is

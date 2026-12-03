@@ -394,6 +394,11 @@ Phone and PC:
 - [ ] Actions → Release v1.15.3 green: phone app, Windows zip and Linux tar.gz uploaded; GitHub release v1.15.3 has the 3 files; `myfin.releases` has the 1.15.3 row.
 - [ ] A device on 1.14.0+ with the cloud connected: More → About (phone) or the rail (PC) offers 1.15.3 → Update now works.
 
+## 41. New in 1.15.4: phone app in the release
+
+- [ ] Actions → Release v1.15.4 → android job: no "Missing repository secret" warning; Supabase Storage `myfin-releases/1.15.4/` has `my-fin-tracker-1.15.4-arm64.apk`.
+- [ ] Phone (on 1.14.0+): More → About offers 1.15.4 → Update now → allow installs from My Fin once → installs; data kept.
+
 ## Issues
 
 | # | Section | What I did | Expected | What happened |

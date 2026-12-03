@@ -66,7 +66,9 @@ jobs:
     env:
       KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+      # One password for store and key (they are the same); the names from the first setup
+      # notes (ANDROID_STORE_PASSWORD / ANDROID_KEY_PASSWORD) work too.
+      KEY_PASS: ${{ secrets.ANDROID_KEY_PASS || secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_STORE_PASSWORD }}
       VERSION: ${{ needs.prepare.outputs.version }}
     steps:
       - uses: actions/checkout@v4
@@ -89,7 +91,11 @@ jobs:
               "$keys/myfin-release.jks" "$KEY_PASS" "$KEY_PASS" "$KEY_ALIAS" > android/key.properties
             echo "RELEASE_KEY=yes" >> "$GITHUB_ENV"
           else
-            echo "::warning::ANDROID_KEYSTORE_BASE64 / ANDROID_KEY_ALIAS / ANDROID_KEY_PASS missing: the phone app is not built"
+            missing=""
+            [ -n "$KEYSTORE_B64" ] || missing="$missing ANDROID_KEYSTORE_BASE64"
+            [ -n "$KEY_ALIAS" ] || missing="$missing ANDROID_KEY_ALIAS"
+            [ -n "$KEY_PASS" ] || missing="$missing ANDROID_KEY_PASS"
+            echo "::warning::Missing repository secret(s):$missing (Settings → Secrets and variables → Actions → Repository secrets). The phone app is not built."
           fi
       - name: Build the phone app
         if: env.RELEASE_KEY == 'yes'
