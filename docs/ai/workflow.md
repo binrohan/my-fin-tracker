@@ -6,13 +6,19 @@
    (release/ is git-ignored). Signing: `android/key.properties` (git-ignored) → `myfin-release.jks`.
 3. Commit (no AI attribution), `git tag v<version>`.
 
-## Desktop builds
-- `.github/workflows/desktop.yml` runs on every `v*` tag: analyze + tests, then Windows
-  (windows-latest) and Linux (ubuntu) release builds kept as workflow artifacts. Flutter pinned
-  to the local version (3.47.6); keep them in step. This machine can't build either (no Windows;
-  Linux needs `clang cmake ninja-build pkg-config libgtk-3-dev`, which needs the owner's sudo).
-- Check a run: `gh run list --workflow desktop.yml -R binrohan/my-fin-tracker` (if gh can see the
-  repo) or the Actions page.
+## Releases and in-app update (1.14.0)
+- **A pushed `v*` tag is a release to the owner's devices** (owner's choice, 2026-12-02): the
+  Release workflow builds Android, Windows, Linux and publishes them; every app offers it.
+  So tag only a version that is committed, tested and documented (as always).
+- Flutter in CI is pinned (`FLUTTER_VERSION` in release.yml) to the local 3.47.6: keep in step.
+- GitHub secrets (Settings → Secrets and variables → Actions), set by the owner:
+  `ANDROID_KEYSTORE_BASE64` (`base64 -w0 myfin-release.jks`), `ANDROID_KEY_ALIAS`,
+  `ANDROID_KEY_PASS` (store and key password are the same), `ANDROID_DEBUG_KEYSTORE_BASE64`
+  (`base64 -w0 ~/.android/debug.keystore`: the dev app is signed with it, a different key
+  can't update it in place), `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `MYFIN_CLOUD_DB`.
+- This machine can't see the repo's Actions (`gh` has no access): ask the owner for the run
+  result, or the error text when red.
+- Local APKs (`tool/build_release.sh`) are still for `adb install -r` with row counts.
 
 ## Pushing to GitHub
 - Remote `origin` = github.com/binrohan/my-fin-tracker (public; GitHub Pages serves `/docs`:

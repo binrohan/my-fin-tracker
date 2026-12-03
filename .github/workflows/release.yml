@@ -1,0 +1,210 @@
+# Releases a new version to your apps (phone, dev app, Windows, Linux), as in the Ledger app.
+#
+# Start it with a tag that matches `version:` in pubspec.yaml (the AI pushes one per version):
+#   git tag v1.14.0 && git push origin v1.14.0
+# or GitHub → Releases → Draft a new release → new tag on main → Publish (the description is
+# the "What's new" the apps show).
+#
+# It tests, builds Android (signed with your keys), Windows (on a Windows runner) and Linux,
+# uploads them to a private Supabase Storage bucket, and writes a row to myfin.releases with
+# signed download links. Every app reads that row through its cloud connection and offers
+# "Update now". A GitHub release keeps the history.
+#
+# Secrets (Settings → Secrets and variables → Actions), same idea as Ledger:
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS, ANDROID_KEY_PASS   the phone app's release key
+#   ANDROID_DEBUG_KEYSTORE_BASE64                                  the key the dev app is signed with
+#   SUPABASE_URL, SUPABASE_SERVICE_KEY, MYFIN_CLOUD_DB             where updates are published
+# A missing key skips that app (never signed with the wrong key); missing Supabase secrets skip
+# the in-app update (the GitHub release is still made).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: '3.47.6'
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: v
+        name: Check the tag matches the version
+        run: |
+          v="$(grep -oP '^version:\s*\K[0-9.]+' pubspec.yaml)"
+          if [ "v$v" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag is $GITHUB_REF_NAME but pubspec.yaml says $v. Bump version: first."
+            exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze
+      - run: flutter test
+
+  android:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+      DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - name: Signing keys
+        run: |
+          keys="$RUNNER_TEMP/keys"; mkdir -p "$keys" dist; chmod 700 "$keys"
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$keys/myfin-release.jks"
+            printf 'storeFile=%s\nstorePassword=%s\nkeyPassword=%s\nkeyAlias=%s\n' \
+              "$keys/myfin-release.jks" "$KEY_PASS" "$KEY_PASS" "$KEY_ALIAS" > android/key.properties
+            echo "RELEASE_KEY=yes" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 / ANDROID_KEY_ALIAS / ANDROID_KEY_PASS missing: the phone app is not built"
+          fi
+          if [ -n "$DEBUG_KEYSTORE_B64" ]; then
+            mkdir -p ~/.android
+            echo "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+            echo "DEBUG_KEY=yes" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ANDROID_DEBUG_KEYSTORE_BASE64 missing: the dev app is not built"
+          fi
+      - name: Build the phone app
+        if: env.RELEASE_KEY == 'yes'
+        run: |
+          flutter build apk --release --split-per-abi
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist/my-fin-tracker-$VERSION-arm64.apk"
+      - name: Build the dev app
+        if: env.DEBUG_KEY == 'yes'
+        run: |
+          flutter build apk --debug
+          cp build/app/outputs/flutter-apk/app-debug.apk "dist/my-fin-dev-$VERSION-debug.apk"
+      - name: Remove the keys
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys" android/key.properties ~/.android/debug.keystore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/*.apk
+          if-no-files-found: ignore
+
+  windows:
+    needs: prepare
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build windows --release
+      - name: Zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "dist/MyFinTracker-${{ needs.prepare.outputs.version }}-windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.zip
+
+  linux:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build linux --release
+      - name: Pack
+        run: |
+          mkdir -p dist
+          tar -C build/linux/x64/release/bundle -czf "dist/MyFinTracker-${{ needs.prepare.outputs.version }}-linux-x64.tar.gz" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*.tar.gz
+
+  publish:
+    needs: [prepare, android, windows, linux]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: What's new
+        run: |
+          # The GitHub release description, else release-notes/<version>.md, else the tag message, else the commit.
+          notes="$RUNNER_TEMP/notes.txt"
+          gh release view "$GITHUB_REF_NAME" --json body -q .body > "$notes" 2>/dev/null || : > "$notes"
+          [ -n "$(tr -d '[:space:]' < "$notes")" ] || cat "release-notes/$VERSION.md" > "$notes" 2>/dev/null || :
+          [ -n "$(tr -d '[:space:]' < "$notes")" ] || git tag -l --format='%(contents)' "$GITHUB_REF_NAME" | sed '/-----BEGIN PGP/,$d' > "$notes"
+          [ -n "$(tr -d '[:space:]' < "$notes")" ] || git log -1 --format=%B > "$notes"
+          echo "NOTES_FILE=$notes" >> "$GITHUB_ENV"
+          ls -l dist
+      - name: Upload to Supabase and tell the apps
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          MYFIN_CLOUD_DB: ${{ secrets.MYFIN_CLOUD_DB }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_KEY" ] || [ -z "$MYFIN_CLOUD_DB" ]; then
+            echo "::warning::Supabase secrets missing: no in-app update for $VERSION (files are on the GitHub release)"
+            exit 0
+          fi
+          .github/release-upload.sh
+      - name: GitHub release (history)
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --title "My Fin Tracker $VERSION" --notes-file "$NOTES_FILE"
+          fi

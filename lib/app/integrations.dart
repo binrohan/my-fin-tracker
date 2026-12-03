@@ -17,6 +17,8 @@ import '../ledger/free_to_spend.dart';
 import '../ledger/ledger.dart';
 import '../ledger/sms.dart';
 import 'cloud.dart';
+import 'update.dart';
+import 'update_ui.dart';
 import 'providers.dart';
 import 'router.dart';
 import 'theme.dart';
@@ -201,6 +203,32 @@ class _AppIntegrationsState extends ConsumerState<AppIntegrations> with WidgetsB
     } catch (_) {
       // Shown on Backup & restore; never stops the app.
     }
+    // New versions are found through the cloud connection, now and hourly.
+    unawaited(ref.read(updateProvider.notifier).start());
+  }
+
+  String? _offered;
+
+  /// On the phone, says once per version that an update is ready.
+  void _onUpdate(UpdateStatus? before, UpdateStatus now) {
+    final v = now.latest?.version;
+    if (v == null || v == _offered || isDesktopLayout) return;
+    _offered = v;
+    final context = rootNavigatorKey.currentContext;
+    if (context == null || !context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 10),
+        content: Text('My Fin Tracker $v is ready'),
+        action: SnackBarAction(
+          label: 'Update',
+          onPressed: () {
+            final c = rootNavigatorKey.currentContext;
+            if (c != null) showUpdateDialog(c);
+          },
+        ),
+      ),
+    );
   }
 
   bool _releasing = false;
@@ -366,6 +394,7 @@ class _AppIntegrationsState extends ConsumerState<AppIntegrations> with WidgetsB
   @override
   Widget build(BuildContext context) {
     ref.listen(cloudSyncProvider, _onCloud);
+    ref.listen(updateProvider, _onUpdate);
     ref.listen(ledgerProvider, (_, next) {
       final ledger = next.value;
       if (ledger != null) _onLedger(ledger);

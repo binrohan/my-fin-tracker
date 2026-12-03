@@ -10,6 +10,7 @@ import 'backup.dart';
 import 'cloud_config.dart';
 import 'database.dart';
 import 'receipts.dart';
+import 'updater.dart';
 import 's3_storage.dart';
 
 /// One app's data in the cloud ("book"): the production and dev apps each
@@ -84,6 +85,10 @@ abstract class CloudDatabase {
 
   /// Every row of [book], by table name.
   Future<Map<String, List<Map<String, dynamic>>>> rows(String book);
+
+  /// Released versions (newest first), written by the GitHub release
+  /// workflow; empty until the first release.
+  Future<List<ReleaseInfo>> releases();
   Future<void> close();
 }
 
@@ -273,6 +278,28 @@ class PgCloudDatabase implements CloudDatabase {
       out.putIfAbsent(r[0] as String, () => []).add((data as Map).cast<String, dynamic>());
     }
     return out;
+  });
+
+  @override
+  Future<List<ReleaseInfo>> releases() => _guard(() async {
+    try {
+      final result = await _conn.execute(
+        'select version, notes, published_at, files from $schema.releases '
+        'order by published_at desc limit 20',
+      );
+      return [
+        for (final r in result)
+          ReleaseInfo.fromRow(
+            r[0] as String,
+            r[1] as String? ?? '',
+            (r[2] as DateTime).toUtc(),
+            r[3],
+          ),
+      ];
+    } on ServerException catch (e) {
+      if (e.code == '42P01') return const []; // no release yet: the table is made by the first
+      rethrow;
+    }
   });
 
   @override

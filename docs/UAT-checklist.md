@@ -353,6 +353,16 @@ Get the build from GitHub → Actions → "Desktop build" for tag v1.13.0 → Ar
 - [ ] Sync button at the top right shows "Synced today, hh:mm"; click → syncs.
 - [ ] Receipt: Quick add → note field photo icon → a file chooser opens (no camera).
 
+## 36. New in 1.14.0: in-app updates (phone, dev app, Windows, Linux)
+
+Needs the GitHub secrets (docs/ai/workflow.md) and a later version (1.14.1) released by tag.
+- [ ] GitHub → Actions → Release for the tag is green; Releases has the 4 files; Supabase → Storage → `myfin-releases/<version>/`; table `myfin.releases` has a row.
+- [ ] Dev app on the phone: a message "My Fin Tracker x.y.z is ready" → Update → What's new shows → Update now → (first time) allow installs from My Fin → Update now again → Android installer → Install. Data unchanged (row counts), version in More → About is the new one.
+- [ ] Production app: the same, with the release-key build.
+- [ ] Windows (unzipped into a folder of yours): rail shows "Update x.y.z" → Update now → the app closes and opens again on the new version; the old copy is in `<folder>.old`.
+- [ ] Linux: the same.
+- [ ] Offline: Update now says it can't download; the app keeps working.
+
 ## Issues
 
 | # | Section | What I did | Expected | What happened |

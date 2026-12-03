@@ -1,8 +1,13 @@
 package com.myfin.my_fin_tracker
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import java.io.File
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -13,6 +18,38 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // In-app update: open the installer for a downloaded, checked APK.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "myfin/update").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "install" -> {
+                    val path = call.argument<String>("path")
+                    if (path == null) {
+                        result.error("path", "No file", null)
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                        !packageManager.canRequestPackageInstalls()
+                    ) {
+                        // First time: Android asks to allow installs from this app.
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:$packageName"),
+                            ),
+                        )
+                        result.success("allow")
+                    } else {
+                        val uri = FileProvider.getUriForFile(this, "$packageName.updates", File(path))
+                        startActivity(
+                            Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(uri, "application/vnd.android.package-archive")
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                            },
+                        )
+                        result.success("opened")
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
         // Bank and bKash messages for SMS suggestions. Read only, on request.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "myfin/sms").setMethodCallHandler { call, result ->
             when (call.method) {

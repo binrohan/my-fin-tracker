@@ -13,6 +13,8 @@ Owner: Rohan BK. Currency ৳ BDT, lakh grouping (1,23,456). Months start on the
 - From 1.11.0 the owner's **Supabase project holds a copy of the real data** (schema `myfin`,
   bucket `myfin-files`). Never connect to it from tests or scripts, or change it, without asking.
 - Before installing: run `tool/dev_db_count.sh before` and check it printed rows; after: `after` + diff.
+- **Pushing a `v*` tag releases that version to the owner's phone and PCs** (in-app update via
+  `.github/workflows/release.yml`, owner's choice). Tag only finished, tested versions.
 - Push to GitHub after each commit without asking (owner's standing OK, 2026-11-09); see
   `docs/ai/workflow.md` for how. Still ask before changing the phone (other than the usual
   `install -r`), publishing anything else, or anything destructive (force-push, deleting tags).

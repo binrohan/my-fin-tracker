@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/appearance.dart';
 import '../../app/integrations.dart';
+import '../../app/update_ui.dart';
 import '../../app/providers.dart';
 import '../../app/theme.dart';
 import '../../data/default_data.dart';
@@ -481,9 +482,10 @@ class _AboutCard extends ConsumerWidget {
         const Label('About'),
         const Text('My Fin Tracker', style: TextStyle(fontWeight: FontWeight.w700)),
         Text('Version $version', style: TextStyle(color: status.muted)),
+        const UpdateRow(showVersion: false),
         Text(
-          'Personal finance for your phone: spending, savings, loans and reports in one place. '
-          'Works offline. Your data stays on this phone unless you share a backup.',
+          'Personal finance: spending, savings, loans and reports in one place. Works offline; '
+          'with the cloud connected your data is shared with your other devices.',
           style: TextStyle(color: status.muted),
         ),
         Align(

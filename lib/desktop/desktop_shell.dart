@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../app/theme.dart';
+import '../app/update_ui.dart';
 import '../features/quick_add/quick_add_sheet.dart';
 import '../ui/forms.dart';
 import 'desktop_settings.dart';
@@ -78,6 +79,7 @@ class DesktopShell extends ConsumerWidget {
       child: Column(
         spacing: 6,
         children: [
+          const UpdateRailItem(),
           Tooltip(
             message: 'Add · Ctrl+N',
             child: SizedBox(

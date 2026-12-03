@@ -1,9 +1,12 @@
 # Status (update when it changes)
 
-- Current version: **1.13.0** (schema 9). 1.13.0: desktop app (Windows, Linux) with its own UI
+- Current version: **1.14.0** (schema 9). 1.14.0: in-app update like Ledger (tag → GitHub
+  builds all, Supabase `myfin-releases` + `myfin.releases`, apps offer Update now). Needs the
+  owner's GitHub secrets; first real test is the release after this one (UAT 36).
+  1.13.0: desktop app (Windows, Linux) with its own UI
   (owner's combined design: B + A's rail + C's money board, sync at top, Day by day under the
   money bar, Settings with dark mode, ৳ icon); built on GitHub (desktop.yml), not run on a real PC
-  yet. Next: 1.14.0 in-app update + release upload (needs GitHub secrets from the owner).
+  yet.
   1.12.0: hand-off sync between devices (owner chose
   hand-off over merge, 2026-12-02): a device with no own changes loads the newer cloud copy (after
   a local auto backup), both changed → ask; device-only settings never synced. Next (agreed plan):

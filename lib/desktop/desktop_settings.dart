@@ -7,6 +7,7 @@ import '../app/cloud.dart';
 import '../app/integrations.dart';
 import '../app/providers.dart';
 import '../app/theme.dart';
+import '../app/update_ui.dart';
 import '../core/device.dart';
 import '../data/ledger_repository.dart';
 import '../features/more/backup_screen.dart';
@@ -172,7 +173,6 @@ class _ComputerCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final status = StatusColors.of(context);
-    final version = ref.watch(packageInfoProvider).value?.version;
     return SectionCard(
       children: [
         const Label('This computer'),
@@ -186,10 +186,7 @@ class _ComputerCard extends ConsumerWidget {
           )
         else
           Text('App lock is not available on Linux.', style: TextStyle(color: status.muted)),
-        Text(
-          version == null ? 'My Fin Tracker' : 'My Fin Tracker $version',
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
+        const UpdateRow(),
         Text(ref.watch(deviceNameProvider), style: TextStyle(color: status.muted)),
       ],
     );

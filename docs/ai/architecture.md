@@ -157,6 +157,25 @@ direct Postgres over the Supabase **Session pooler** URI + Supabase Storage via 
   `linux/runner/app_icon.png` (installed to bundle `data/`, set in `my_application.cc`).
 - Window: 1440×900 default, min 1024×680 (Windows `WM_GETMINMAXINFO`, Linux size request).
 
+## In-app update (1.14.0; lib/data/updater.dart, lib/app/update.dart, update_ui.dart, .github/)
+- Same as Ledger. A `v*` tag runs `.github/workflows/release.yml`: tag must equal pubspec
+  version → tests → Android (release key → `android`, CI-restored debug key → `android-dev`),
+  Windows zip (windows-latest), Linux tar.gz → `.github/release-upload.sh` puts them in private
+  bucket `myfin-releases/<version>/` with 1-year signed links and upserts `myfin.releases`
+  (version, notes, files jsonb [{platform,name,url,sha256,size}]) → GitHub release (history).
+  Missing key → that app skipped; missing Supabase secrets → no in-app update, GitHub release only.
+- Apps read `myfin.releases` through the existing Postgres connection (`CloudDatabase.releases`,
+  42P01 = none yet) at cloud start and hourly (`UpdateController`); no cloud → no updates.
+  `updatePlatform` picks the file (dev Android app → android-dev). Update now: AutoBackup.run +
+  syncNow → `downloadRelease` (size + SHA-256, deleted if wrong) → install: Android method
+  channel `myfin/update` (FileProvider `${applicationId}.updates`, cache/updates,
+  REQUEST_INSTALL_PACKAGES; first time opens "install unknown apps" and asks to tap again);
+  Linux `unpackRelease` to `<dir>.new` + `swapFolders` (old kept as `<dir>.old`) + restart;
+  Windows a `.cmd` (`windowsSwapScript`) waits for the PID, swaps, restarts (files are locked
+  while running). Debug builds and unwritable folders can't self-update (`cannotInstall`).
+- UI: desktop `UpdateRailItem` (top of rail) + `UpdateRow` in Settings; phone snackbar once per
+  version (`AppIntegrations._onUpdate`) + `UpdateRow` in More → About. Not mandatory (Ledger's is).
+
 ## Schema history (lib/data/database.dart; fixtures in test/fixtures)
 2 investments/purchases/trackers · 3 categories.savings_fund_id · 4 slots + budget_moves ·
 5 entries.receipt · 6 entries.budget_save · 7 tracker_amounts · 8 data only: fund names, Misc (`setupFloatingAndMisc`, also run after a restore) ·

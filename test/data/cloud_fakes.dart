@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:my_fin_tracker/data/cloud_sync.dart';
 import 'package:my_fin_tracker/data/s3_storage.dart';
+import 'package:my_fin_tracker/data/updater.dart';
 
 /// Supabase Postgres in memory. Rows go through JSON, as jsonb does.
 class FakeCloudDatabase implements CloudDatabase {
@@ -54,6 +55,14 @@ class FakeCloudDatabase implements CloudDatabase {
       out.putIfAbsent(key.split('/').first, () => []).add(value.$2);
     }
     return out;
+  }
+
+  final releases_ = <ReleaseInfo>[];
+
+  @override
+  Future<List<ReleaseInfo>> releases() async {
+    _check();
+    return releases_;
   }
 
   @override
