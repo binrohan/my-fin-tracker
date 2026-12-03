@@ -25,7 +25,9 @@ Owner: Rohan BK. Currency ৳ BDT, lakh grouping (1,23,456). Months start on the
 ~/dev/flutter/bin/flutter test                       # ~330 tests, ~25 s
 ~/dev/flutter/bin/dart format -l 100 lib test        # project width is 100, not 80
 ~/dev/flutter/bin/dart run build_runner build        # after changing lib/data/database.dart
-tool/build_release.sh                                 # release (arm64) + debug APKs into release/
+tool/build.sh [android|linux|all] [--no-tests]       # local builds into release/ (tests first)
+tool/build_release.sh                                 # = build.sh android --no-tests (APKs only)
+# Windows only on a Windows PC: tool/build_windows.ps1
 python3 tool/make_desktop_icons.py                    # Windows .ico + Linux icon from the phone's ৳
 ```
 Build uses JDK 21 (set via `flutter config --jdk-dir`); don't change the user's JAVA_HOME.

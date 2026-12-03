@@ -18,7 +18,10 @@
   can't update it in place), `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `MYFIN_CLOUD_DB`.
 - This machine can't see the repo's Actions (`gh` has no access): ask the owner for the run
   result, or the error text when red.
-- Local APKs (`tool/build_release.sh`) are still for `adb install -r` with row counts.
+- Local builds: `tool/build.sh [android|linux|all] [--no-tests]` → release/ with the release's
+  file names (Linux needs `sudo apt install clang cmake ninja-build pkg-config libgtk-3-dev
+  liblzma-dev libstdc++-12-dev` once; it says so). Windows: `tool/build_windows.ps1` on a
+  Windows PC. APKs are still for `adb install -r` with row counts.
 
 ## Pushing to GitHub
 - Remote `origin` = github.com/binrohan/my-fin-tracker (public; GitHub Pages serves `/docs`:
