@@ -22,7 +22,7 @@ curl -sS "${auth[@]}" -H 'content-type: application/json' \
 
 files='[]'
 for pair in "windows:MyFinTracker-$VERSION-windows-x64.zip" "linux:MyFinTracker-$VERSION-linux-x64.tar.gz" \
-            "android:my-fin-tracker-$VERSION-arm64.apk" "android-dev:my-fin-dev-$VERSION-arm64.apk"; do
+            "android:my-fin-tracker-$VERSION-arm64.apk"; do
   platform="${pair%%:*}"; name="${pair#*:}"; path="dist/$name"; key="$VERSION/$name"
   [ -f "$path" ] || { echo "::warning::$name was not built; the $platform app is not offered this version"; continue; }
   size="$(stat -c%s "$path")"

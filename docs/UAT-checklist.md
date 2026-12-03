@@ -385,9 +385,9 @@ Phone and PC:
 
 ## 39. New in 1.15.2: dev app small enough to publish
 
-- [ ] Actions → Release v1.15.2: the upload step lists `my-fin-dev-1.15.2-arm64.apk` (~40 MB) and no 400.
+- [ ] Actions → Release: the upload step has no 400.
 - [ ] Phone: the release APK is uploaded too (needs `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASS`).
-- [ ] Dev app (1.15.x installed by hand once) → More → About shows the update → Update now → installs over it, data kept (row counts the same).
+- [ ] (Changed after 1.15.2: the dev app is no longer released; install it with adb as before.)
 
 ## Issues
 

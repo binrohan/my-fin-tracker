@@ -2,7 +2,8 @@
 
 - Current version: **1.15.2** (schema 9). 1.15.2: the dev app is released as an arm64 profile
   build (~40 MB; the 181 MB debug APK was refused by Supabase's 50 MB limit, failing the whole
-  upload); upload skips a refused file instead of failing. Phone APK not built in CI on
+  upload); upload skips a refused file instead of failing. After 1.15.2 (owner): the dev app is
+  not released at all; CI builds the phone app, Windows, Linux. Phone APK not built in CI on
   v1.15.1: the owner's Android signing secrets are missing or misnamed. 1.15.1: Windows build fix (v1.15.0's Windows job
   failed on MSVC rejecting local_auth_windows' experimental coroutines). 1.15.0 (owner's PC feedback 2026-12-03): desktop
   Spend, Save (charts), Loans (own tab), More rebuilt to fill the screen; Home money bar fixed and

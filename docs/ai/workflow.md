@@ -13,10 +13,10 @@
 - Flutter in CI is pinned (`FLUTTER_VERSION` in release.yml) to the local 3.47.6: keep in step.
 - GitHub secrets (Settings → Secrets and variables → Actions), set by the owner:
   `ANDROID_KEYSTORE_BASE64` (`base64 -w0 myfin-release.jks`), `ANDROID_KEY_ALIAS`,
-  `ANDROID_KEY_PASS` (store and key password are the same), `ANDROID_DEBUG_KEYSTORE_BASE64`
-  (`base64 -w0 ~/.android/debug.keystore`: the dev app is signed with it, a different key
-  can't update it in place), `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `MYFIN_CLOUD_DB`.
-- The dev app is released as a **profile** build (android/app/build.gradle.kts `profile`: .dev id,
+  `ANDROID_KEY_PASS` (store and key password are the same). The dev app is NOT released
+  (owner, 2026-12-03): it is installed from this computer only (`adb install -r`).
+  Also `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `MYFIN_CLOUD_DB`.
+- The dev app is built locally as a **profile** build (android/app/build.gradle.kts `profile`: .dev id,
   debug key, debuggable), arm64 only: ~40 MB (Supabase free plan: 50 MB a file; debug ≈ 180 MB),
   version code not raised by `--split-per-abi`, so a later `flutter run` debug install still
   updates it. Never install a split-per-abi build of the dev app (version code +2000 = no way back

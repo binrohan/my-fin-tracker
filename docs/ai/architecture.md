@@ -168,14 +168,15 @@ direct Postgres over the Supabase **Session pooler** URI + Supabase Storage via 
 
 ## In-app update (1.14.0; lib/data/updater.dart, lib/app/update.dart, update_ui.dart, .github/)
 - Same as Ledger. A `v*` tag runs `.github/workflows/release.yml`: tag must equal pubspec
-  version → tests → Android (release key → `android`, CI-restored debug key → `android-dev`),
+  version → tests → Android (release key → `android`; the dev app is not released),
   Windows zip (windows-latest), Linux tar.gz → `.github/release-upload.sh` puts them in private
   bucket `myfin-releases/<version>/` with 1-year signed links and upserts `myfin.releases`
   (version, notes, files jsonb [{platform,name,url,sha256,size}]) → GitHub release (history).
   Missing key → that app skipped; missing Supabase secrets → no in-app update, GitHub release only.
 - Apps read `myfin.releases` through the existing Postgres connection (`CloudDatabase.releases`,
   42P01 = none yet) at cloud start and hourly (`UpdateController`); no cloud → no updates.
-  `updatePlatform` picks the file (dev Android app → android-dev). Update now: AutoBackup.run +
+  `updatePlatform` picks the file (the dev app asks for android-dev, which no release has, so it
+  is never offered an update). Update now: AutoBackup.run +
   syncNow → `downloadRelease` (size + SHA-256, deleted if wrong) → install: Android method
   channel `myfin/update` (FileProvider `${applicationId}.updates`, cache/updates,
   REQUEST_INSTALL_PACKAGES; first time opens "install unknown apps" and asks to tap again);

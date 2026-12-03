@@ -1,4 +1,5 @@
-# Releases a new version to your apps (phone, dev app, Windows, Linux), as in the Ledger app.
+# Releases a new version to your apps (phone, Windows, Linux), as in the Ledger app.
+# The dev app is not released: it is installed from the developer's computer (adb install -r).
 #
 # Start it with a tag that matches `version:` in pubspec.yaml (the AI pushes one per version):
 #   git tag v1.14.0 && git push origin v1.14.0
@@ -12,7 +13,6 @@
 #
 # Secrets (Settings → Secrets and variables → Actions), same idea as Ledger:
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS, ANDROID_KEY_PASS   the phone app's release key
-#   ANDROID_DEBUG_KEYSTORE_BASE64                                  the key the dev app is signed with
 #   SUPABASE_URL, SUPABASE_SERVICE_KEY, MYFIN_CLOUD_DB             where updates are published
 # A missing key skips that app (never signed with the wrong key); missing Supabase secrets skip
 # the in-app update (the GitHub release is still made).
@@ -67,7 +67,6 @@ jobs:
       KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
       KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
-      DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
       VERSION: ${{ needs.prepare.outputs.version }}
     steps:
       - uses: actions/checkout@v4
@@ -92,28 +91,14 @@ jobs:
           else
             echo "::warning::ANDROID_KEYSTORE_BASE64 / ANDROID_KEY_ALIAS / ANDROID_KEY_PASS missing: the phone app is not built"
           fi
-          if [ -n "$DEBUG_KEYSTORE_B64" ]; then
-            mkdir -p ~/.android
-            echo "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
-            echo "DEBUG_KEY=yes" >> "$GITHUB_ENV"
-          else
-            echo "::warning::ANDROID_DEBUG_KEYSTORE_BASE64 missing: the dev app is not built"
-          fi
       - name: Build the phone app
         if: env.RELEASE_KEY == 'yes'
         run: |
           flutter build apk --release --split-per-abi
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist/my-fin-tracker-$VERSION-arm64.apk"
-      - name: Build the dev app
-        if: env.DEBUG_KEY == 'yes'
-        run: |
-          # Profile build: the dev app compiled like the real one (~40 MB; Supabase's free
-          # plan takes files up to 50 MB, a debug APK is ~180 MB), still debug-signed.
-          flutter build apk --profile --target-platform android-arm64
-          cp build/app/outputs/flutter-apk/app-profile.apk "dist/my-fin-dev-$VERSION-arm64.apk"
       - name: Remove the keys
         if: always()
-        run: rm -rf "$RUNNER_TEMP/keys" android/key.properties ~/.android/debug.keystore
+        run: rm -rf "$RUNNER_TEMP/keys" android/key.properties
       - uses: actions/upload-artifact@v4
         with:
           name: android
