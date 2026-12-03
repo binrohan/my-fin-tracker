@@ -32,6 +32,7 @@
     test and back to null before it ends; 1440×900 at DPR 1. `Platform.*` is still Linux there,
     so `canLock` is false (expect the Linux text). Find Quick add's chips inside
     `find.byType(QuickAddSheet)`: the same category names appear in the This month column.
+  - `IncomeYear` has no `==`: compare `startYear` (a `year == current` check silently failed).
   - `DeskCard` is a `Material` (not a coloured `Container`): ListTiles inside need it.
   - Cloud tests use `test/data/cloud_fakes.dart` (Postgres + Storage in memory); never a real project.
   - `drift` exports `isNull/isNotNull` → `import 'package:drift/drift.dart' hide isNull, isNotNull;`

@@ -151,6 +151,15 @@ direct Postgres over the Supabase **Session pooler** URI + Supabase Storage via 
   `~/.local/share/com.myfin.my_fin_tracker`), debug builds in its `dev/` subfolder: database,
   receipts, cloud files, auto backups. Android paths unchanged (real data). Cloud book on desktop:
   release → production book, debug → dev book (`desktopBook()`).
+- Pages (1.15.0, owner's feedback "pages mostly white space"): `DesktopSpend`, `DesktopSave`,
+  `DesktopLoans` (Loans is its own tab on PC), `DesktopMore` (no example data / delete all:
+  with sync they would replace real data everywhere), `IncomeScreen(embedded)`; router branches
+  `/`, `/spend`, `/save`, `/more`, `/loans`, `/income` (phone uses the first four); rail order
+  Home, Spend, Income, Save, Loans, More. Shared: `DeskPage`, `DeskHeader`, `DeskStats`/`DeskStat`.
+- Home "What your money is for": this month's income from `planFor(period)` (plannedIncome,
+  else summary.monthIncome) split into Monthly budget (summary.budget), each plan item's pot,
+  the rest To Floating; under it all money now by fund. `_StackBar` rows must stretch (an empty
+  ColoredBox has no height: the 1.13 bar drew nothing).
 - `QuickAddSheet(embedded: true)`: the Home panel; no keypad, keys type the amount (also in the
   sheet), Enter saves, cleared after save instead of popping.
 - Icons from the phone's vector by `tool/make_desktop_icons.py` (Pillow): Windows .ico, Linux
@@ -175,6 +184,14 @@ direct Postgres over the Supabase **Session pooler** URI + Supabase Storage via 
   while running). Debug builds and unwritable folders can't self-update (`cannotInstall`).
 - UI: desktop `UpdateRailItem` (top of rail) + `UpdateRow` in Settings; phone snackbar once per
   version (`AppIntegrations._onUpdate`) + `UpdateRow` in More → About. Not mandatory (Ledger's is).
+
+## Income (1.15.0; lib/ledger/income.dart, lib/features/income/)
+- `IncomeReport.of(ledger, IncomeYear, today)`: income entries (type income) per month July–June
+  and per category, this year to today (a past year to 30 June) vs last year to the same day
+  and in full. Other money in apart: collect, borrow from people (loan kind borrowed), refunds
+  (negative expenses). Cash basis: an income counts on the day it arrived (a salary held for
+  next month counts in the month received). One screen; ≥1000 px wide → desktop layout.
+  Charts `YearBars`, `TrendLine` in lib/ui/charts.dart.
 
 ## Schema history (lib/data/database.dart; fixtures in test/fixtures)
 2 investments/purchases/trackers · 3 categories.savings_fund_id · 4 slots + budget_moves ·

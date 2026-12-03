@@ -19,6 +19,7 @@ import '../../core/money.dart';
 import '../../core/period.dart';
 import '../buying/buying_screen.dart';
 import '../cash/cash_screen.dart';
+import '../income/income_screen.dart';
 import '../investments/investments_screen.dart';
 import '../trackers/trackers_screen.dart';
 import '../entries/entries_screen.dart';
@@ -84,6 +85,28 @@ class MoreScreen extends ConsumerWidget {
                         days == 0 ? 'Today' : '$days days ago',
                         tone: days <= 7 ? ChipTone.good : ChipTone.warn,
                       ),
+                  ],
+                ),
+              ],
+            ),
+            SectionCard(
+              onTap: () => openScreen(context, const IncomeScreen()),
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.trending_up),
+                    const SizedBox(width: 12),
+                    const Text('Income', style: TextStyle(fontWeight: FontWeight.w600)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'July–June, vs last year',
+                        textAlign: TextAlign.end,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: status.muted),
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right),
                   ],
                 ),
               ],
@@ -220,7 +243,7 @@ class MoreScreen extends ConsumerWidget {
                   Icons.percent,
                   'Charge when borrowing from savings',
                   '${formatPercentBp(chargeBp)} of the amount',
-                  () => _editCharge(context, ref, chargeBp),
+                  () => editCharge(context, ref, chargeBp),
                 ),
                 item(
                   Icons.event_repeat,
@@ -228,7 +251,7 @@ class MoreScreen extends ConsumerWidget {
                   ledger.setting(leftoverSetting, leftoverCarry) == leftoverToSavings
                       ? 'Move to savings'
                       : 'Carry forward to next month',
-                  () => _editLeftover(context, ref, ledger),
+                  () => editLeftover(context, ref, ledger),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -328,7 +351,7 @@ class MoreScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _editCharge(BuildContext context, WidgetRef ref, int currentBp) async {
+  static Future<void> editCharge(BuildContext context, WidgetRef ref, int currentBp) async {
     final field = TextEditingController(text: formatPercentBp(currentBp).replaceAll('%', ''));
     final value = await showDialog<String>(
       context: context,
@@ -360,7 +383,7 @@ class MoreScreen extends ConsumerWidget {
         .setSetting(borrowChargeSetting, '${(percent * 100).round()}');
   }
 
-  Future<void> _editLeftover(BuildContext context, WidgetRef ref, Ledger ledger) async {
+  static Future<void> editLeftover(BuildContext context, WidgetRef ref, Ledger ledger) async {
     final value = await showDialog<String>(
       context: context,
       builder: (context) => SimpleDialog(

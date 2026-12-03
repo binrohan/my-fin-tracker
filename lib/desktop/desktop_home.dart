@@ -100,7 +100,7 @@ class DesktopHome extends ConsumerWidget {
           children: [
             if (toClose != null) _CloseMonth(period: toClose),
             _KeyFigures(ledger: ledger, today: today),
-            _MoneyFor(ledger: ledger),
+            _MoneyFor(ledger: ledger, today: today),
             _DayByDay(ledger: ledger, today: today),
             LayoutBuilder(
               builder: (context, c) {
@@ -289,93 +289,161 @@ class _KeyFigures extends StatelessWidget {
   }
 }
 
-/// One bar for all your money, split by what it is for.
+/// What your money is for: this month's income as planned (monthly budget,
+/// each pot it sets aside, the rest to Floating), and below it all your
+/// money now by what it is for.
 class _MoneyFor extends StatelessWidget {
-  const _MoneyFor({required this.ledger});
+  const _MoneyFor({required this.ledger, required this.today});
 
   final Ledger ledger;
+  final DateTime today;
 
   @override
   Widget build(BuildContext context) {
     final status = StatusColors.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final parts = <(String, Poisha)>[
-      ('This month', ledger.fundBalance(ledger.spendingFund.id)),
-      for (final pot in savingPots(ledger)) (pot.name, ledger.fundBalance(pot.id)),
-      if (ledger.heldForNextMonth != 0) ('Held for next month', ledger.heldForNextMonth),
-      ('Floating', ledger.unplannedMoney),
-    ].where((p) => p.$2 > 0).toList();
-    final total = parts.fold<Poisha>(0, (t, p) => t + p.$2);
-    // Shades of the accent from dark to light, Floating in amber.
-    Color shade(int i, String name) {
-      if (name == 'Floating') return status.warn;
-      final t = parts.length <= 2 ? 0.0 : i / (parts.length - 2);
-      return Color.lerp(scheme.primary, scheme.primaryContainer, t * .75)!;
-    }
+    final period = Period.of(today);
+    final s = ledger.summary(period);
+    final plan = ledger.planFor(period);
+    final income = plan.plannedIncome > 0 ? plan.plannedIncome : s.monthIncome;
+    final setAside = <(String, Poisha)>[
+      for (final i in plan.items)
+        if (i.amount > 0) (ledger.funds[i.fundId]?.name ?? 'Savings', i.amount),
+    ];
+    final asideTotal = setAside.fold<Poisha>(0, (t, p) => t + p.$2);
+    final rest = income - asideTotal - s.budget;
+
+    Color shade(int i, int n) =>
+        Color.lerp(scheme.primary, scheme.primaryContainer, n <= 1 ? 0 : i / (n - 1) * .8)!;
+
+    final incomeParts = <_Part>[
+      _Part('Monthly budget', s.budget, scheme.onPrimaryContainer),
+      for (final (i, p) in setAside.indexed) _Part(p.$1, p.$2, shade(i, setAside.length)),
+      if (rest > 0) _Part('To Floating', rest, status.warn),
+    ];
+
+    final nowParts = <_Part>[
+      _Part('This month', ledger.fundBalance(ledger.spendingFund.id), scheme.onPrimaryContainer),
+      for (final (i, pot) in savingPots(ledger).indexed)
+        _Part(pot.name, ledger.fundBalance(pot.id), shade(i, savingPots(ledger).length)),
+      if (ledger.heldForNextMonth != 0)
+        _Part('Held for next month', ledger.heldForNextMonth, status.muted),
+      _Part('Floating', ledger.unplannedMoney, status.warn),
+    ];
 
     return DeskCard(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 10,
         children: [
           Row(
             children: [
               Expanded(child: Text('WHAT YOUR MONEY IS FOR', style: _label(status))),
               Text(
+                '${period.label.split(' ').first} income${plan.plannedIncome > 0 ? ' as planned' : ''}: ${formatTaka(income)}',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+          _StackBar(parts: incomeParts, height: 22),
+          _Legend(parts: incomeParts),
+          if (rest < 0)
+            Text(
+              'Budget and pots are ${formatTaka(-rest)} more than the income.',
+              style: TextStyle(color: status.warn, fontSize: 13),
+            ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(child: Text('ALL YOUR MONEY NOW', style: _label(status))),
+              Text(
                 '${formatTaka(ledger.liquidTotal())} in ${ledger.accountsOfType((t) => t.isLiquid).map((a) => a.name).join(', ')}',
                 style: TextStyle(color: status.muted, fontSize: 13),
               ),
             ],
           ),
-          if (total > 0)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(99),
-              child: SizedBox(
-                height: 18,
-                child: Row(
-                  spacing: 2,
-                  children: [
-                    for (final (i, p) in parts.indexed)
-                      Expanded(
-                        flex: math.max(1, (p.$2 * 1000 / total).round()),
-                        child: Tooltip(
-                          message: '${p.$1}: ${formatTaka(p.$2)}',
-                          child: ColoredBox(color: shade(i, p.$1)),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          Wrap(
-            spacing: 18,
-            runSpacing: 6,
-            children: [
-              for (final (i, p) in parts.indexed)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 6,
-                  children: [
-                    Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: shade(i, p.$1),
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                    ),
-                    Text(
-                      '${p.$1} ${formatTaka(p.$2, symbol: false)}',
-                      style: const TextStyle(fontSize: 13),
-                    ),
-                  ],
-                ),
-            ],
-          ),
+          _StackBar(parts: nowParts, height: 12),
+          _Legend(parts: nowParts, small: true),
         ],
       ),
     );
   }
+}
+
+class _Part {
+  const _Part(this.name, this.amount, this.color);
+
+  final String name;
+  final Poisha amount;
+  final Color color;
+}
+
+/// One bar split into parts by amount (a tooltip names each).
+class _StackBar extends StatelessWidget {
+  const _StackBar({required this.parts, required this.height});
+
+  final List<_Part> parts;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = parts.where((p) => p.amount > 0).toList();
+    final total = shown.fold<Poisha>(0, (t, p) => t + p.amount);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(99),
+      child: SizedBox(
+        height: height,
+        child: total == 0
+            ? ColoredBox(color: StatusColors.of(context).sunk)
+            : Row(
+                // Stretch: an empty coloured box has no height of its own.
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 2,
+                children: [
+                  for (final p in shown)
+                    Expanded(
+                      flex: math.max(1, (p.amount * 1000 / total).round()),
+                      child: Tooltip(
+                        message: '${p.name}: ${formatTaka(p.amount)}',
+                        child: ColoredBox(color: p.color),
+                      ),
+                    ),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+class _Legend extends StatelessWidget {
+  const _Legend({required this.parts, this.small = false});
+
+  final List<_Part> parts;
+  final bool small;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 18,
+    runSpacing: 6,
+    children: [
+      for (final p in parts.where((p) => p.amount > 0))
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(color: p.color, borderRadius: BorderRadius.circular(3)),
+            ),
+            Text(
+              '${p.name} ${formatTaka(p.amount, symbol: false)}',
+              style: TextStyle(fontSize: small ? 12 : 13),
+            ),
+          ],
+        ),
+    ],
+  );
 }
 
 /// Spending per day this month (fixed bills left out), against the pace

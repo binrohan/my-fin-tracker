@@ -122,3 +122,136 @@ class DeskColumn extends StatelessWidget {
     );
   }
 }
+
+/// The top of a desktop page: a big title, a line under it, actions and the
+/// sync button on the right.
+class DeskHeader extends StatelessWidget {
+  const DeskHeader({super.key, required this.title, this.subtitle, this.actions = const []});
+
+  final String title;
+  final String? subtitle;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = StatusColors.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700)),
+              if (subtitle != null) Text(subtitle!, style: TextStyle(color: status.muted)),
+            ],
+          ),
+        ),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [...actions, const SyncButton()],
+        ),
+      ],
+    );
+  }
+}
+
+/// A key figure: small label, big amount, a line under it.
+class DeskStat extends StatelessWidget {
+  const DeskStat({
+    super.key,
+    required this.label,
+    required this.value,
+    this.detail,
+    this.detailColor,
+    this.hero = false,
+    this.footer,
+    this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final String? detail;
+  final Color? detailColor;
+  final bool hero;
+  final Widget? footer;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = StatusColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final fg = hero ? scheme.onPrimary : null;
+    final card = DeskCard(
+      color: hero ? scheme.primary : null,
+      border: hero ? scheme.primary : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 6,
+        children: [
+          Text(
+            label.toUpperCase(),
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.9,
+              color: hero ? scheme.onPrimary.withValues(alpha: .85) : status.muted,
+            ),
+          ),
+          Text(
+            value,
+            style: TextStyle(fontSize: hero ? 30 : 24, fontWeight: FontWeight.w800, color: fg),
+          ),
+          if (detail != null)
+            Text(
+              detail!,
+              style: TextStyle(
+                fontSize: 13,
+                color: hero ? scheme.onPrimary.withValues(alpha: .9) : detailColor ?? status.muted,
+              ),
+            ),
+          ?footer,
+        ],
+      ),
+    );
+    return onTap == null
+        ? card
+        : InkWell(borderRadius: BorderRadius.circular(14), onTap: onTap, child: card);
+  }
+}
+
+/// Key figures side by side, the same height.
+class DeskStats extends StatelessWidget {
+  const DeskStats({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => IntrinsicHeight(
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
+      children: [for (final c in children) Expanded(child: c)],
+    ),
+  );
+}
+
+/// The standard desktop page: header, then content, scrolling, full width.
+class DeskPage extends StatelessWidget {
+  const DeskPage({super.key, required this.header, required this.children});
+
+  final Widget header;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.fromLTRB(32, 24, 32, 40),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 20,
+      children: [header, ...children],
+    ),
+  );
+}

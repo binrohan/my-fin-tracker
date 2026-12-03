@@ -1,6 +1,11 @@
 # Status (update when it changes)
 
-- Current version: **1.14.0** (schema 9). 1.14.0: in-app update like Ledger (tag → GitHub
+- Current version: **1.15.0** (schema 9). 1.15.0 (owner's PC feedback 2026-12-03): desktop
+  Spend, Save (charts), Loans (own tab), More rebuilt to fill the screen; Home money bar fixed and
+  shows this month's income split (plan); Income screen (fiscal year vs last year) on phone + PC.
+  Linux app now builds on this machine (owner installed the tools). Open: sub-screens opened from
+  the pages are still the phone's at 960 px.
+  1.14.0: in-app update like Ledger (tag → GitHub
   builds all, Supabase `myfin-releases` + `myfin.releases`, apps offer Update now). Needs the
   owner's GitHub secrets; first real test is the release after this one (UAT 36).
   1.13.0: desktop app (Windows, Linux) with its own UI

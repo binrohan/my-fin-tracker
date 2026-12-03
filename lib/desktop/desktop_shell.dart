@@ -17,11 +17,14 @@ class DesktopShell extends ConsumerWidget {
 
   final StatefulNavigationShell shell;
 
+  /// Icon, selected icon, label and the router branch it opens.
   static const _tabs = [
-    (Icons.home_outlined, Icons.home, 'Home'),
-    (Icons.receipt_long_outlined, Icons.receipt_long, 'Spend'),
-    (Icons.savings_outlined, Icons.savings, 'Save'),
-    (Icons.more_horiz, Icons.more_horiz, 'More'),
+    (Icons.home_outlined, Icons.home, 'Home', 0),
+    (Icons.receipt_long_outlined, Icons.receipt_long, 'Spend', 1),
+    (Icons.trending_up_outlined, Icons.trending_up, 'Income', 5),
+    (Icons.savings_outlined, Icons.savings, 'Save', 2),
+    (Icons.handshake_outlined, Icons.handshake, 'Loans', 4),
+    (Icons.more_horiz, Icons.more_horiz, 'More', 3),
   ];
 
   @override
@@ -96,13 +99,13 @@ class DesktopShell extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 12),
-          for (var i = 0; i < _tabs.length; i++)
+          for (final (icon, selectedIcon, label, branch) in _tabs)
             item(
-              _tabs[i].$1,
-              _tabs[i].$2,
-              _tabs[i].$3,
-              shell.currentIndex == i,
-              () => shell.goBranch(i, initialLocation: shell.currentIndex == i),
+              icon,
+              selectedIcon,
+              label,
+              shell.currentIndex == branch,
+              () => shell.goBranch(branch, initialLocation: shell.currentIndex == branch),
             ),
           const Spacer(),
           item(

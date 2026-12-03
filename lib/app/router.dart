@@ -4,6 +4,12 @@ import 'package:go_router/go_router.dart';
 import '../app/theme.dart';
 import '../core/device.dart';
 import '../desktop/desktop_home.dart';
+import '../desktop/desktop_loans.dart';
+import '../desktop/desktop_more.dart';
+import '../desktop/desktop_save.dart';
+import '../desktop/desktop_spend.dart';
+import '../features/income/income_screen.dart';
+import '../features/loans/loans_screen.dart';
 import '../desktop/desktop_shell.dart';
 import '../features/home/home_screen.dart';
 import '../features/quick_add/quick_add_sheet.dart';
@@ -24,23 +30,18 @@ final router = GoRouter(
       builder: (context, state, shell) =>
           isDesktopLayout ? DesktopShell(shell: shell) : AppShell(shell: shell),
       branches: [
-        for (final (path, screen) in [
-          ('/', null),
-          ('/spend', const SpendScreen()),
-          ('/save', const SaveScreen()),
-          ('/more', const MoreScreen()),
+        // The phone uses the first four; a computer also has Loans and
+        // Income as tabs of their own, and its own page for each.
+        for (final (path, phone, desktop) in <(String, Widget, Widget)>[
+          ('/', const HomeScreen(), const DesktopHome()),
+          ('/spend', const SpendScreen(), const DesktopSpend()),
+          ('/save', const SaveScreen(), const DesktopSave()),
+          ('/more', const MoreScreen(), const DesktopMore()),
+          ('/loans', const LoansScreen(), const DesktopLoans()),
+          ('/income', const IncomeScreen(embedded: true), const IncomeScreen(embedded: true)),
         ])
           StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: path,
-                builder: (_, _) => screen == null
-                    ? (isDesktopLayout ? const DesktopHome() : const HomeScreen())
-                    : isDesktopLayout
-                    ? DesktopPage(child: screen)
-                    : screen,
-              ),
-            ],
+            routes: [GoRoute(path: path, builder: (_, _) => isDesktopLayout ? desktop : phone)],
           ),
       ],
     ),

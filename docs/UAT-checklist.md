@@ -363,6 +363,21 @@ Needs the GitHub secrets (docs/ai/workflow.md) and a later version (1.14.1) rele
 - [ ] Linux: the same.
 - [ ] Offline: Update now says it can't download; the app keeps working.
 
+## 37. New in 1.15.0: desktop pages, Income (phone and PC)
+
+PC:
+- [ ] Home → What your money is for: the top bar is coloured (Monthly budget, each pot from the plan, To Floating); "<month> income as planned: ৳…" matches the Monthly plan; below, All your money now.
+- [ ] Rail: Home, Spend, Income, Save, Loans, More (and the gear).
+- [ ] Spend fills the window: 4 figures, the category table with sub-categories, Used bars, vs last month. Click a row → menu (entries, move budget, save to pot, pay into pot) works. Last 12 months chart, this month's expenses table.
+- [ ] Save: 4 figures, savings line and "Added each month" bars, a card per pot/goal → opens the pot.
+- [ ] Loans: 3 figures, 3 columns, New loan; closed loans below.
+- [ ] More: tiles open their screens; Rules change; no Load example / Delete all.
+Phone and PC:
+- [ ] Phone: More → Income (under Backup). PC: Income in the rail.
+- [ ] "Income this year so far" = the sum of this year's income entries since 1 July; "Last year by now" and the % change; month bars this year vs last year.
+- [ ] By type rows add up to the total; a refund shows under Other money in, not in the total.
+- [ ] ‹ goes to 2025-26 ("Income in 2025-26"); › back.
+
 ## Issues
 
 | # | Section | What I did | Expected | What happened |

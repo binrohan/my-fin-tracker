@@ -14,6 +14,11 @@ import 'package:my_fin_tracker/core/money.dart';
 import 'package:my_fin_tracker/data/database.dart';
 import 'package:my_fin_tracker/data/sample_data.dart';
 import 'package:my_fin_tracker/desktop/desktop_home.dart';
+import 'package:my_fin_tracker/desktop/desktop_loans.dart';
+import 'package:my_fin_tracker/desktop/desktop_more.dart';
+import 'package:my_fin_tracker/desktop/desktop_save.dart';
+import 'package:my_fin_tracker/desktop/desktop_spend.dart';
+import 'package:my_fin_tracker/features/income/income_screen.dart';
 import 'package:my_fin_tracker/features/quick_add/quick_add_sheet.dart';
 import 'package:my_fin_tracker/desktop/desktop_settings.dart';
 import 'package:my_fin_tracker/desktop/desktop_widgets.dart';
@@ -128,6 +133,64 @@ void main() {
       ),
       findsOneWidget,
     );
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('Home: the money bar shows the month\'s income split, and all money now', (
+    tester,
+  ) async {
+    await pump(tester, const DesktopHome());
+    expect(find.textContaining('income'), findsWidgets);
+    expect(find.textContaining('Monthly budget'), findsOneWidget);
+    expect(find.text('ALL YOUR MONEY NOW'), findsOneWidget);
+    // The bar's pieces have height (they were 0 high before 1.15.0).
+    final pieces = find.descendant(of: find.byType(ClipRRect), matching: find.byType(ColoredBox));
+    expect(pieces, findsWidgets);
+    expect(tester.getSize(pieces.first).height, greaterThan(10));
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  for (final (name, page, texts) in <(String, Widget, List<String>)>[
+    (
+      'Spend',
+      const DesktopSpend(),
+      ['Expenses', 'SPENT OF BUDGET', 'Budget by category · click a row for its actions', 'Ration'],
+    ),
+    (
+      'Save',
+      const DesktopSave(),
+      ['Savings', 'IN POTS AND GOALS', 'FLOATING', 'OWED BACK TO SAVINGS'],
+    ),
+    (
+      'Loans',
+      const DesktopLoans(),
+      ['Loans', 'PEOPLE OWE YOU', 'From your savings', 'Lent to people', 'Borrowed from people'],
+    ),
+    (
+      'More',
+      const DesktopMore(),
+      ['More', 'Income', 'Monthly plan', 'RULES', 'Charge when borrowing from savings'],
+    ),
+    (
+      'Income',
+      const IncomeScreen(embedded: true),
+      ['Income', 'BY TYPE', 'MONTH BY MONTH · 2026-27', 'INCOME THIS YEAR SO FAR'],
+    ),
+  ]) {
+    testWidgets('$name fills a wide window without errors', (tester) async {
+      await pump(tester, page);
+      for (final t in texts) {
+        expect(find.text(t, skipOffstage: false), findsWidgets, reason: t);
+      }
+      expect(tester.takeException(), isNull);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
+  testWidgets('More on a computer has no example data or delete all', (tester) async {
+    await pump(tester, const DesktopMore());
+    expect(find.text('Load example', skipOffstage: false), findsNothing);
+    expect(find.text('Delete all data', skipOffstage: false), findsNothing);
     debugDefaultTargetPlatformOverride = null;
   });
 
