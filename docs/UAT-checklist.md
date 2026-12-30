@@ -399,6 +399,15 @@ Phone and PC:
 - [ ] Actions → Release v1.15.4 → android job: no "Missing repository secret" warning; Supabase Storage `myfin-releases/1.15.4/` has `my-fin-tracker-1.15.4-arm64.apk`.
 - [ ] Phone (on 1.14.0+): More → About offers 1.15.4 → Update now → allow installs from My Fin once → installs; data kept.
 
+## 42. New in 1.16.0: cash and accounts on the PC's Home, expenses from Spend
+
+PC:
+- [ ] Home → under Floating: **Cash drawer** shows the cash in hand, what it is for, and when it was last counted. **Open or count cash** opens the drawer.
+- [ ] Below it, **Where your money is** lists each account; the total equals All your money now. **Match balance** opens.
+- [ ] Spend → click a category's row (or its ⋮) → **Add an expense from This month** → type the amount → Enter: Spent goes up and Left goes down by that amount.
+- [ ] The same on a section with sub-categories asks which one first.
+- [ ] The same on an unpaid bill says **Pay ৳… from This month** and is filled in with what is left to pay.
+
 ## Issues
 
 | # | Section | What I did | Expected | What happened |

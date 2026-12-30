@@ -1,6 +1,9 @@
 # Status (update when it changes)
 
-- Current version: **1.15.4** (schema 9). 1.15.4: same app; workflow takes the password secret
+- Current version: **1.16.0** (schema 9). 1.16.0 (owner's PC feedback 2026-12-30): desktop Home shows
+  Cash drawer and Where your money is under Floating (above Next month); desktop Spend's row menu
+  adds an expense from This month (a section with sub-categories asks which; a bill starts on what
+  is left to pay). Phone unchanged. 1.15.4: same app; workflow takes the password secret
   under either name and names missing secrets (v1.15.3 skipped the phone app: secrets not found). 1.15.3: same app; first release with the dev app left
   out of the workflow (owner). 1.15.2: the dev app is released as an arm64 profile
   build (~40 MB; the 181 MB debug APK was refused by Supabase's 50 MB limit, failing the whole

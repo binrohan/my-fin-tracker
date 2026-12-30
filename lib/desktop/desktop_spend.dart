@@ -10,6 +10,7 @@ import '../core/money.dart';
 import '../core/period.dart';
 import '../features/entries/entries_screen.dart';
 import '../features/plan/monthly_plan_screen.dart';
+import '../features/quick_add/quick_add_sheet.dart';
 import '../features/spend/pay_into_pot_sheet.dart';
 import '../features/spend/save_budget_sheet.dart';
 import '../features/spend/slots.dart';
@@ -65,6 +66,7 @@ class DesktopSpend extends ConsumerWidget {
         final table = _BudgetTable(
           ledger: ledger,
           period: period,
+          today: today,
           lines: lines,
           compared: compared,
         );
@@ -172,12 +174,14 @@ class _BudgetTable extends StatelessWidget {
   const _BudgetTable({
     required this.ledger,
     required this.period,
+    required this.today,
     required this.lines,
     required this.compared,
   });
 
   final Ledger ledger;
   final Period period;
+  final DateTime today;
   final List<CategoryLine> lines;
   final MonthComparison? compared;
 
@@ -361,6 +365,14 @@ class _BudgetTable extends StatelessWidget {
         title: Text(c.name),
         children: [
           SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'spend'),
+            child: Text(
+              l.children.isEmpty && c.isFixed && l.remaining > 0
+                  ? 'Pay ${formatTaka(l.remaining)} from This month'
+                  : 'Add an expense from This month',
+            ),
+          ),
+          SimpleDialogOption(
             onPressed: () => Navigator.pop(context, 'entries'),
             child: const Text('See this month\'s entries'),
           ),
@@ -383,6 +395,8 @@ class _BudgetTable extends StatelessWidget {
     );
     if (!context.mounted || choice == null) return;
     switch (choice) {
+      case 'spend':
+        await _spend(context, l);
       case 'entries':
         await openScreen(context, EntriesScreen(initial: period));
       case 'move':
@@ -397,6 +411,40 @@ class _BudgetTable extends StatelessWidget {
       case 'pot':
         await showPayIntoPotSheet(context, period, categoryId: c.id);
     }
+  }
+
+  /// Quick add on this category, dated today and paid from This month's
+  /// money. Expenses go on sub-categories, so a section with some asks which;
+  /// a bill starts on the amount still to pay.
+  Future<void> _spend(BuildContext context, CategoryLine line) async {
+    var l = line;
+    while (l.children.isNotEmpty) {
+      final parent = l;
+      final picked = await showDialog<CategoryLine>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: Text('${parent.category.name}: spent on what?'),
+          children: [
+            for (final child in parent.children)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, child),
+                child: Text(child.category.name),
+              ),
+          ],
+        ),
+      );
+      if (picked == null || !context.mounted) return;
+      l = picked;
+    }
+    await showQuickAdd(
+      context,
+      prefill: QuickAddPrefill(
+        mode: QuickAddMode.expense,
+        amount: l.category.isFixed && l.remaining > 0 ? l.remaining : 0,
+        date: today,
+        categoryId: l.category.id,
+      ),
+    );
   }
 }
 

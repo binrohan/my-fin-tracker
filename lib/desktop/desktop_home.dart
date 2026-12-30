@@ -9,6 +9,7 @@ import '../app/theme.dart';
 import '../core/money.dart';
 import '../core/period.dart';
 import '../data/database.dart';
+import '../features/cash/cash_screen.dart';
 import '../features/entries/entries_screen.dart';
 import '../features/home/month_tasks.dart';
 import '../features/loans/loans_screen.dart';
@@ -29,7 +30,8 @@ import 'desktop_widgets.dart';
 /// Home on a computer: the month at a glance, with Quick add always open.
 ///
 /// Key figures, what the money is for, day by day, then This month,
-/// Floating and next month, and Bills & loans; Quick add and Recent on the
+/// Floating (with the cash drawer, where the money is and next month), and
+/// Bills & loans; Quick add and Recent on the
 /// right. The same numbers as the phone's Home (same engine).
 class DesktopHome extends ConsumerWidget {
   const DesktopHome({super.key});
@@ -641,7 +643,8 @@ class _ThisMonth extends StatelessWidget {
   }
 }
 
-/// Floating money, and next month: has the salary arrived?
+/// Floating money, the cash drawer, where the money is, and next month: has
+/// the salary arrived?
 class _FloatingAndNext extends StatelessWidget {
   const _FloatingAndNext({required this.ledger, required this.today});
 
@@ -682,17 +685,9 @@ class _FloatingAndNext extends StatelessWidget {
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-          child: Row(
-            children: [
-              const Expanded(
-                child: Text('Next month', style: TextStyle(fontWeight: FontWeight.w700)),
-              ),
-              Text(next.label, style: TextStyle(color: status.muted, fontSize: 13)),
-            ],
-          ),
-        ),
+        ..._cashDrawer(context),
+        ..._whereItIs(context),
+        _SubHead('Next month', trailing: next.label),
         DeskCard(
           padding: const EdgeInsets.all(14),
           border: due.isNotEmpty ? scheme.primary : null,
@@ -743,6 +738,105 @@ class _FloatingAndNext extends StatelessWidget {
       ],
     );
   }
+
+  /// Cash in hand and what it is for; counting and moving are in the drawer.
+  List<Widget> _cashDrawer(BuildContext context) {
+    final status = StatusColors.of(context);
+    final drawers = ledger
+        .accountsOfType((t) => t == AccountType.cash)
+        .where((a) => !a.archived)
+        .toList();
+    if (drawers.isEmpty) return const [];
+    final sectors = <int, Poisha>{};
+    for (final a in drawers) {
+      for (final s in ledger.sectorsOf(a.id)) {
+        sectors.update(s.fund.id, (v) => v + s.amount, ifAbsent: () => s.amount);
+      }
+    }
+    final count = drawers.length == 1 ? lastCount(ledger, drawers.single.id) : null;
+    return [
+      _SubHead(
+        'Cash drawer',
+        trailing: drawers.length > 1
+            ? null
+            : count == null
+            ? 'not counted yet'
+            : 'counted ${DateFormat('d MMM').format(count.date)}',
+      ),
+      DeskCard(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            Money(
+              drawers.fold<Poisha>(0, (t, a) => t + ledger.accountBalance(a.id)),
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+            ),
+            for (final MapEntry(key: fund, value: amount) in sectors.entries)
+              if (amount != 0)
+                Row(
+                  children: [
+                    Expanded(child: Text(ledger.funds[fund]?.name ?? '')),
+                    Money(amount, color: amount < 0 ? status.bad : null),
+                  ],
+                ),
+            OutlinedButton(
+              onPressed: () => openScreen(context, const CashScreen()),
+              child: const Text('Open or count cash'),
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  /// Each bank, cash and wallet balance, adding up to all the money.
+  List<Widget> _whereItIs(BuildContext context) {
+    final accounts = ledger
+        .accountsOfType((t) => t.isLiquid)
+        .where((a) => !a.archived || ledger.accountBalance(a.id) != 0);
+    return [
+      const _SubHead('Where your money is'),
+      DeskCard(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            for (final a in accounts) AmountRow(a.name, ledger.accountBalance(a.id)),
+            AmountRow('Total', ledger.liquidTotal(), total: true),
+            OutlinedButton(
+              onPressed: () => showMatchBalance(context),
+              child: const Text('Match balance'),
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
+}
+
+/// A second title inside a column ("Cash drawer", "Next month"…).
+class _SubHead extends StatelessWidget {
+  const _SubHead(this.title, {this.trailing});
+
+  final String title;
+  final String? trailing;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+        ),
+        if (trailing != null)
+          Text(trailing!, style: TextStyle(color: StatusColors.of(context).muted, fontSize: 13)),
+      ],
+    ),
+  );
 }
 
 class _BillsAndLoans extends ConsumerWidget {
