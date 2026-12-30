@@ -408,6 +408,15 @@ PC:
 - [ ] The same on a section with sub-categories asks which one first.
 - [ ] The same on an unpaid bill says **Pay ৳… from This month** and is filled in with what is left to pay.
 
+## 43. New in 1.17.0: the PC's Save page as a table
+
+PC:
+- [ ] Save → every pot and goal is a row; the **Total** under Saved equals **In pots and goals** at the top.
+- [ ] Click **Saved**: biggest first, with an arrow. Again: smallest first. A third time: your own order.
+- [ ] The other columns sort too (names A to Z first, dates soonest first, Status: Behind first). Rows with nothing in that column stay at the bottom.
+- [ ] Click a row → the pot opens.
+- [ ] In a narrow window the table scrolls sideways.
+
 ## Issues
 
 | # | Section | What I did | Expected | What happened |

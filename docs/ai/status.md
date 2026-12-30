@@ -1,6 +1,8 @@
 # Status (update when it changes)
 
-- Current version: **1.16.0** (schema 9). 1.16.0 (owner's PC feedback 2026-12-30): desktop Home shows
+- Current version: **1.17.0** (schema 9). 1.17.0 (owner, 2026-12-30): desktop Save lists pots and goals
+  in a table, sortable by any column (third click = own order; the sort is not saved). Phone
+  unchanged. 1.16.0 (owner's PC feedback 2026-12-30): desktop Home shows
   Cash drawer and Where your money is under Floating (above Next month); desktop Spend's row menu
   adds an expense from This month (a section with sub-categories asks which; a bill starts on what
   is left to pay). Phone unchanged. 1.15.4: same app; workflow takes the password secret

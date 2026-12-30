@@ -20,7 +20,8 @@ import '../ui/widgets.dart';
 import 'desktop_widgets.dart';
 
 /// Savings on a computer: key figures, how savings grew over the year and
-/// what was added each month, then every pot and goal as a card.
+/// what was added each month, then every pot and goal in a
+/// table that sorts by any column.
 class DesktopSave extends ConsumerWidget {
   const DesktopSave({super.key});
 
@@ -162,24 +163,14 @@ class DesktopSave extends ConsumerWidget {
                         children: [for (final w in charts) Expanded(child: w)],
                       ),
               ),
-            LayoutBuilder(
-              builder: (context, c) {
-                final cols = c.maxWidth >= 1200 ? 3 : (c.maxWidth >= 760 ? 2 : 1);
-                final cards = [
-                  for (final f in savings) _PotCard(ledger: ledger, fund: f, period: period),
-                  for (final g in active)
-                    _PotCard(ledger: ledger, fund: g.fund, period: period, goal: g),
-                ];
-                return Wrap(
-                  spacing: 16,
-                  runSpacing: 16,
-                  children: [
-                    for (final card in cards)
-                      SizedBox(width: (c.maxWidth - 16 * (cols - 1)) / cols, child: card),
-                  ],
-                );
-              },
-            ),
+            if (potFunds.isNotEmpty)
+              _PotTable(
+                rows: [
+                  for (final f in savings) _PotRow.of(ledger, f, period),
+                  for (final g in active) _PotRow.of(ledger, g.fund, period, goal: g),
+                ],
+                month: DateFormat.MMMM().format(period.start),
+              ),
             if (achieved.isNotEmpty || investments.isNotEmpty)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -223,74 +214,273 @@ class DesktopSave extends ConsumerWidget {
   }
 }
 
-class _PotCard extends StatelessWidget {
-  const _PotCard({required this.ledger, required this.fund, required this.period, this.goal});
+/// One pot or goal in the table, with the figures its columns show.
+class _PotRow {
+  const _PotRow({
+    required this.fund,
+    required this.saved,
+    required this.added,
+    required this.owed,
+    required this.lent,
+    this.goal,
+  });
 
-  final Ledger ledger;
+  factory _PotRow.of(Ledger ledger, Fund fund, Period period, {GoalStatus? goal}) {
+    final saved = ledger.fundBalance(fund.id, liquidOnly: false);
+    return _PotRow(
+      fund: fund,
+      saved: saved,
+      added: ledger.movedInto(fund.id, period),
+      owed: ledger.owedToFund(fund.id),
+      lent: saved - ledger.fundBalance(fund.id),
+      goal: goal != null && goal.target > 0 ? goal : null,
+    );
+  }
+
   final Fund fund;
-  final Period period;
+
+  /// All of the pot's money, lent out included.
+  final Poisha saved;
+  final Poisha added;
+  final Poisha owed;
+  final Poisha lent;
+
+  /// Only for goals with a target.
   final GoalStatus? goal;
+
+  /// Behind first: it is the one that needs you.
+  int? get rank => switch (goal) {
+    null => null,
+    final g when g.reached => 2,
+    final g when g.onTrack => 1,
+    _ => 0,
+  };
+}
+
+/// A column: its title, width share and what it sorts by (null: blank, and
+/// always last).
+class _Column {
+  const _Column(this.title, this.flex, this.sortBy, {this.text = false, this.lowFirst = false});
+
+  final String title;
+  final int flex;
+  final Comparable<Object>? Function(_PotRow) sortBy;
+
+  /// Text sits on the left, amounts on the right.
+  final bool text;
+
+  /// The first click sorts from the smallest (names, dates), not the biggest.
+  final bool lowFirst;
+}
+
+/// Every pot and goal as a table. A click on a column title sorts by it, a
+/// second one turns it round, a third goes back to your own order.
+class _PotTable extends StatefulWidget {
+  const _PotTable({required this.rows, required this.month});
+
+  final List<_PotRow> rows;
+  final String month;
+
+  @override
+  State<_PotTable> createState() => _PotTableState();
+}
+
+class _PotTableState extends State<_PotTable> {
+  int? _column;
+  bool _ascending = true;
+
+  late final List<_Column> _columns = [
+    _Column('Pot or goal', 5, (r) => r.fund.name.toLowerCase(), text: true, lowFirst: true),
+    _Column('Saved', 3, (r) => r.saved),
+    _Column('Added in ${widget.month}', 4, (r) => r.added),
+    _Column('Target', 3, (r) => r.goal?.target),
+    _Column('Progress', 4, (r) => r.goal?.progress, text: true),
+    _Column('Needs a month', 4, (r) => r.goal?.neededPerMonth),
+    _Column('By', 3, (r) => r.goal?.fund.targetDate, lowFirst: true),
+    _Column('Owed back', 3, (r) => r.owed == 0 ? null : r.owed),
+    _Column('Lent out', 3, (r) => r.lent == 0 ? null : r.lent),
+    _Column('Status', 3, (r) => r.rank, text: true, lowFirst: true),
+  ];
+
+  void _sort(int i) => setState(() {
+    final first = _columns[i].lowFirst;
+    if (_column != i) {
+      _column = i;
+      _ascending = first;
+    } else if (_ascending == first) {
+      _ascending = !first;
+    } else {
+      _column = null;
+    }
+  });
+
+  List<_PotRow> get _sorted {
+    final at = _column;
+    if (at == null) return widget.rows;
+    final by = _columns[at].sortBy;
+    final order = {for (final (i, r) in widget.rows.indexed) r: i};
+    return [...widget.rows]..sort((a, b) {
+      final x = by(a);
+      final y = by(b);
+      if (x == null || y == null) {
+        if (x == null && y == null) return order[a]!.compareTo(order[b]!);
+        return x == null ? 1 : -1;
+      }
+      final c = _ascending ? x.compareTo(y) : y.compareTo(x);
+      return c != 0 ? c : order[a]!.compareTo(order[b]!);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final status = StatusColors.of(context);
-    final g = goal;
-    final added = ledger.movedInto(fund.id, period);
-    final owed = ledger.owedToFund(fund.id);
-    final lent = ledger.fundBalance(fund.id, liquidOnly: false) - ledger.fundBalance(fund.id);
-    final amount = g?.saved ?? ledger.fundBalance(fund.id);
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: () => openScreen(context, FundScreen(fundId: fund.id)),
-      child: DeskCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    fund.name,
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                  ),
-                ),
-                if (g != null && g.target > 0)
-                  StatusChip(
-                    g.reached
-                        ? 'Reached'
-                        : g.onTrack
-                        ? 'On track'
-                        : 'Behind',
-                    tone: g.reached || g.onTrack ? ChipTone.good : ChipTone.warn,
-                  ),
-              ],
-            ),
-            Money(amount, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-            if (g != null && g.target > 0) ...[
-              Bar(math.min(g.progress, 1), color: g.onTrack || g.reached ? null : status.warn),
-              Text(
-                '${(g.progress * 100).round()}% of ${formatTaka(g.target)}'
-                '${g.neededPerMonth == null ? '' : ' · needs ${formatTaka(g.neededPerMonth!)} a month'}',
-                style: TextStyle(color: status.muted, fontSize: 13),
+    final scheme = Theme.of(context).colorScheme;
+    const bold = TextStyle(fontWeight: FontWeight.w700);
+
+    /// One cell per column, the same widths in the titles, rows and total.
+    Widget line(List<Widget?> cells, {double vertical = 10}) => Padding(
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: vertical),
+      child: Row(
+        spacing: 14,
+        children: [
+          for (final (i, c) in cells.indexed)
+            Expanded(
+              flex: _columns[i].flex,
+              child: Align(
+                alignment: _columns[i].text ? Alignment.centerLeft : Alignment.centerRight,
+                child: c ?? const SizedBox(),
               ),
-            ],
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            ),
+        ],
+      ),
+    );
+
+    Text amount(Poisha value, {TextStyle? style}) =>
+        Text(formatTaka(value, symbol: false), textAlign: TextAlign.end, style: style);
+
+    Widget title(int i) {
+      final c = _columns[i];
+      final on = _column == i;
+      final name = Flexible(
+        child: Text(
+          c.title,
+          textAlign: c.text ? TextAlign.start : TextAlign.end,
+          style: TextStyle(
+            color: on ? scheme.primary : status.muted,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+      return Semantics(
+        button: true,
+        child: InkWell(
+          onTap: () => _sort(i),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 2,
               children: [
-                Text(
-                  added == 0
-                      ? 'Nothing added this month'
-                      : '${formatTaka(added, showPlus: true)} this month',
-                  style: TextStyle(color: added > 0 ? status.good : status.muted, fontSize: 13),
-                ),
-                if (owed > 0) StatusChip('${formatTaka(owed)} owed back', tone: ChipTone.warn),
-                if (lent > 0) StatusChip('${formatTaka(lent)} lent out', tone: ChipTone.accent),
+                name,
+                if (on)
+                  Icon(
+                    _ascending ? Icons.arrow_upward : Icons.arrow_downward,
+                    size: 14,
+                    color: scheme.primary,
+                    semanticLabel: _ascending ? 'smallest first' : 'biggest first',
+                  ),
               ],
             ),
-          ],
+          ),
+        ),
+      );
+    }
+
+    Widget row(_PotRow r) {
+      final g = r.goal;
+      return InkWell(
+        onTap: () => openScreen(context, FundScreen(fundId: r.fund.id)),
+        child: line([
+          Text(r.fund.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+          amount(r.saved, style: bold),
+          Text(
+            r.added == 0 ? '0' : formatTaka(r.added, symbol: false, showPlus: true),
+            style: TextStyle(color: r.added > 0 ? status.good : status.muted),
+          ),
+          g == null ? null : amount(g.target),
+          g == null
+              ? null
+              : Row(
+                  spacing: 8,
+                  children: [
+                    Expanded(
+                      child: Bar(
+                        math.min(g.progress, 1),
+                        color: g.onTrack || g.reached ? null : status.warn,
+                      ),
+                    ),
+                    Text('${(g.progress * 100).round()}%', style: const TextStyle(fontSize: 13)),
+                  ],
+                ),
+          g?.neededPerMonth == null ? null : amount(g!.neededPerMonth!),
+          g?.fund.targetDate == null
+              ? null
+              : Text(DateFormat.yMMM().format(g!.fund.targetDate!), textAlign: TextAlign.end),
+          r.owed == 0 ? null : amount(r.owed, style: TextStyle(color: status.warn)),
+          r.lent == 0 ? null : amount(r.lent),
+          switch (r.rank) {
+            null => null,
+            0 => const StatusChip('Behind', tone: ChipTone.warn),
+            1 => const StatusChip('On track', tone: ChipTone.good),
+            _ => const StatusChip('Reached', tone: ChipTone.good),
+          },
+        ]),
+      );
+    }
+
+    Poisha sum(Poisha Function(_PotRow) of) => widget.rows.fold(0, (t, r) => t + of(r));
+    final owed = sum((r) => r.owed);
+    final lent = sum((r) => r.lent);
+
+    return DeskCard(
+      padding: EdgeInsets.zero,
+      // Too narrow for ten columns: the table scrolls sideways.
+      child: LayoutBuilder(
+        builder: (context, c) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+            width: math.max(c.maxWidth, 1080),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 14, 16, 10),
+                  child: Text(
+                    'Pots and goals · click a column to sort, a row to open it',
+                    style: bold,
+                  ),
+                ),
+                ColoredBox(
+                  color: status.sunk,
+                  child: line([for (var i = 0; i < _columns.length; i++) title(i)], vertical: 0),
+                ),
+                for (final r in _sorted) ...[row(r), Divider(height: 1, color: status.line)],
+                line([
+                  const Text('Total', style: bold),
+                  amount(sum((r) => r.saved), style: bold),
+                  amount(sum((r) => r.added), style: bold),
+                  null,
+                  null,
+                  null,
+                  null,
+                  owed == 0 ? null : amount(owed, style: bold),
+                  lent == 0 ? null : amount(lent, style: bold),
+                  null,
+                ]),
+              ],
+            ),
+          ),
         ),
       ),
     );

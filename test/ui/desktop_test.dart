@@ -22,6 +22,7 @@ import 'package:my_fin_tracker/desktop/desktop_spend.dart';
 import 'package:my_fin_tracker/features/cash/cash_screen.dart';
 import 'package:my_fin_tracker/features/income/income_screen.dart';
 import 'package:my_fin_tracker/features/quick_add/quick_add_sheet.dart';
+import 'package:my_fin_tracker/features/save/fund_screen.dart';
 import 'package:my_fin_tracker/desktop/desktop_settings.dart';
 import 'package:my_fin_tracker/desktop/desktop_widgets.dart';
 import 'package:my_fin_tracker/ledger/enums.dart';
@@ -257,6 +258,57 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.expenses.single.categoryId, bill.category.id);
     expect(repo.expenses.single.amount, bill.remaining);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('Save: pots and goals in a table, sorted by a click on a column', (tester) async {
+    await pump(tester, const DesktopSave());
+    final today = DateTime(2026, 10, 8);
+    final goals = sample.fundsOfKind(FundKind.goal).where((f) => f.achievedAt == null).toList();
+    final pots = [...sample.fundsOfKind(FundKind.savings), ...goals];
+    Poisha saved(Fund f) => sample.fundBalance(f.id, liquidOnly: false);
+    List<String> shown() {
+      double y(Fund f) => tester.getTopLeft(find.text(f.name).last).dy;
+      return ([...pots]..sort((a, b) => y(a).compareTo(y(b)))).map((f) => f.name).toList();
+    }
+
+    Future<void> click(String title) async {
+      await tester.ensureVisible(find.text(title).last);
+      await tester.tap(find.text(title).last);
+      await tester.pumpAndSettle();
+    }
+
+    final own = pots.map((f) => f.name).toList();
+    final biggest = ([...pots]..sort((a, b) => saved(b).compareTo(saved(a)))).map((f) => f.name);
+    expect(pots.length, greaterThan(2));
+    expect(shown(), own);
+    await click('Saved');
+    expect(shown(), biggest.toList(), reason: 'biggest first');
+    await click('Saved');
+    expect(shown(), biggest.toList().reversed.toList(), reason: 'turned round');
+    await click('Saved');
+    expect(shown(), own, reason: 'back to your own order');
+    await click('Pot or goal');
+    expect(shown(), [...own]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase())));
+
+    // Pots without a target stay last both ways.
+    final noTarget = pots.where((f) => (f.targetAmount ?? 0) == 0).map((f) => f.name).toSet();
+    expect(noTarget, isNotEmpty);
+    for (var i = 0; i < 2; i++) {
+      await click('Target');
+      expect(shown().reversed.take(noTarget.length).toSet(), noTarget);
+    }
+
+    // The total is the figure at the top of the page.
+    final total = pots.fold<Poisha>(0, (t, f) => t + saved(f));
+    expect(find.text(formatTaka(total)), findsOneWidget);
+    expect(find.text(formatTaka(total, symbol: false)), findsOneWidget);
+    expect(sample.goalStatus(goals.first, today).target, greaterThan(0));
+
+    await tester.tap(find.text(own.last).last);
+    await tester.pumpAndSettle();
+    expect(find.byType(FundScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
     debugDefaultTargetPlatformOverride = null;
   });
 
