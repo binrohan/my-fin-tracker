@@ -13,6 +13,7 @@ import '../../ui/forms.dart';
 import '../../ui/widgets.dart';
 import '../entries/entries_screen.dart';
 import '../loans/loan_sheets.dart';
+import '../setup/fund_editor.dart';
 import 'move_sheet.dart';
 import 'use_pot_sheets.dart';
 
@@ -50,7 +51,23 @@ class FundScreen extends ConsumerWidget {
         final source = biggest?.id ?? bank;
 
         return Scaffold(
-          appBar: AppBar(title: Text(fund.name)),
+          appBar: AppBar(
+            title: Text(fund.name),
+            actions: [
+              if (fund.kind != FundKind.unplanned)
+                TextButton.icon(
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('Edit'),
+                  onPressed: () async {
+                    final done = await showFundEditor(context, ref, ledger, fund);
+                    if (done == FundEdit.deleted && context.mounted) {
+                      showSnack(context, '${fund.name} deleted');
+                      Navigator.pop(context);
+                    }
+                  },
+                ),
+            ],
+          ),
           body: PageList(
             children: [
               SectionCard(

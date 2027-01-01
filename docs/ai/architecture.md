@@ -61,6 +61,11 @@
 - `ledgerProvider` maps through `untilClosed(today)`: release entries dated after the open month
   (made by < 1.18.0) are left out of the view, never deleted.
 
+## Editing pots (1.19.0)
+- `showFundEditor` (features/setup/fund_editor.dart), from Accounts & pots and the pot's page.
+  `ledger.fundUse(id)` says what keeps a pot: plan (also blocks archiving), history, section.
+  `SetupRepository.deleteFund` checks it again in its transaction; only savings pots and goals.
+
 ## Month snapshot (1.8.0)
 - Setting `month_snapshot_YYYY-MM` = JSON {plan (encoded AllocationPlan), budgets {id: poisha},
   categories {id: {parent, fixed, due, pot, archived}}} for every expense category but slots.

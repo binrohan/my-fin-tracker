@@ -478,6 +478,30 @@ class Ledger {
   /// The postings of one entry.
   List<PostingLine> postingsOf(int entryId) => lines.where((l) => l.entryId == entryId).toList();
 
+  /// What keeps a pot or goal from being deleted; null when nothing does.
+  /// A Monthly plan (this month's, or a saved one) comes first: it also
+  /// keeps the pot from being archived.
+  FundUse? fundUse(int fundId) {
+    final plans = [
+      for (final MapEntry(:key, :value) in settings.entries)
+        if (key == AllocationPlan.settingKey || key.startsWith('${AllocationPlan.settingKey}@'))
+          AllocationPlan.parse(value),
+    ];
+    // Plans replaced since don't count, only the latest and the open months'.
+    final current = [
+      if (plans.isNotEmpty) latestPlan,
+      for (final p in {Period.current(), Period.current().next, openMonth(DateTime.now())})
+        planFor(p),
+    ];
+    if (current.any((p) => p.items.any((i) => i.fundId == fundId))) return FundUse.plan;
+    if (lines.any((l) => l.fundId == fundId) || loans.any((l) => l.fundId == fundId)) {
+      return FundUse.history;
+    }
+    if (categories.values.any((c) => c.savingsFundId == fundId)) return FundUse.section;
+    if (plans.any((p) => p.items.any((i) => i.fundId == fundId))) return FundUse.history;
+    return null;
+  }
+
   // --------------------------------------------------------- month close
 
   bool isClosed(Period p) => monthCloses.any((c) => c.year == p.year && c.month == p.month);
@@ -1330,6 +1354,10 @@ class Ledger {
       .where((s) => s.loan.kind == LoanKind.ownSavings && s.loan.fundId == fundId)
       .fold(0, (t, s) => t + s.remaining);
 }
+
+/// Why a pot can't be deleted: entries or loans, the Monthly plan, or a
+/// section linked to it.
+enum FundUse { history, plan, section }
 
 class PeriodSummary {
   const PeriodSummary({

@@ -1,6 +1,8 @@
 # Status (update when it changes)
 
-- Current version: **1.18.0** (schema 9). 1.18.0 (owner, 2027-01-01): a new month's money and
+- Current version: **1.19.0** (schema 9). 1.19.0 (owner, 2027-01-01): Edit on a pot's page (name, goal
+  target, archive, delete if never used). Discussed, not built: Reopen a closed month (December was
+  reopened by hand in Supabase on 2027-01-01). 1.18.0 (owner, 2027-01-01): a new month's money and
   budgets wait until the month before is closed; Home, Spend and widgets stay on the finished month
   (replaces "released on the 1st without closing"). 1.17.0 (owner, 2026-12-30): desktop Save lists pots and goals
   in a table, sortable by any column (third click = own order; the sort is not saved). Phone

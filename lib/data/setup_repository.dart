@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../ledger/enums.dart';
+import '../ledger/ledger.dart';
 import 'database.dart';
 
 /// Adding, renaming and archiving accounts, funds and categories.
@@ -60,6 +61,16 @@ class SetupRepository {
       archived: archived == null ? const Value.absent() : Value(archived),
     ),
   );
+
+  /// Deletes a pot or goal nothing uses (see `Ledger.fundUse`); one with
+  /// history is archived instead. Returns whether it was deleted.
+  Future<bool> deleteFund(int id) => db.transaction(() async {
+    final ledger = await Ledger.load(db);
+    final kind = ledger.funds[id]?.kind;
+    if (kind != FundKind.savings && kind != FundKind.goal) return false;
+    if (ledger.fundUse(id) != null) return false;
+    return await (db.delete(db.funds)..where((f) => f.id.equals(id))).go() == 1;
+  });
 
   Future<int> addCategory(
     String name,

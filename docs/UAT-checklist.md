@@ -431,6 +431,15 @@ Then **Close December 2026**:
 - [ ] Entries has exactly one *Income for January 2027*, dated 1 January.
 - [ ] On 1 February: the same again, January stays until closed.
 
+## 45. New in 1.19.0: edit, archive and delete a pot or goal from its page
+
+Phone and PC:
+- [ ] Save → open a goal → **Edit** → change **Target amount** → Save: the % and target change, the saved money doesn't.
+- [ ] A pot holding money: Archived is off and says why; Delete is off.
+- [ ] A pot with history that holds ৳0: **Archived** → Save: gone from Save and the pickers, crossed out in More → Accounts & pots, entries kept. Tap it there to bring it back.
+- [ ] A pot never used: **Delete** → confirm → gone.
+- [ ] A pot in the Monthly plan can be neither archived nor deleted.
+
 ## Issues
 
 | # | Section | What I did | Expected | What happened |
