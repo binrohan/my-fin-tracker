@@ -88,6 +88,19 @@ void main() {
     }
     expect(find.byType(SyncButton), findsOneWidget);
     expect(find.text('Cloud off'), findsOneWidget, reason: 'not connected in the test');
+    // The day bars' two lines: budget a day, and what was spent a day in
+    // the 8 days so far (fixed bills left out).
+    final spent = sample.entries
+        .where(
+          (e) =>
+              e.type == EntryType.expense &&
+              const Period(2026, 10).contains(e.date) &&
+              !(sample.categories[e.categoryId]?.isFixed ?? false),
+        )
+        .fold<int>(0, (t, e) => t + e.amount);
+    final average = formatTaka((spent / 8 / 100).round() * 100);
+    expect(find.text('You spend: $average a day on average'), findsOneWidget);
+    expect(find.textContaining('Budget: ৳'), findsOneWidget);
     // The sample's October: ৳24,420 left to spend, ৳4,000 of bills still to pay.
     expect(find.text('bills still to pay: ${formatTaka(taka(4000))}'), findsOneWidget);
     expect(tester.takeException(), isNull);

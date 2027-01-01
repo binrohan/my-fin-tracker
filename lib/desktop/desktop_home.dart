@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -455,8 +456,8 @@ class _Legend extends StatelessWidget {
   );
 }
 
-/// Spending per day this month (fixed bills left out), against the pace
-/// that keeps you on budget.
+/// Spending per day this month (fixed bills left out), with two lines: the
+/// pace that keeps you on budget, and what you spend a day on average so far.
 class _DayByDay extends StatelessWidget {
   const _DayByDay({required this.ledger, required this.today, required this.ended});
 
@@ -482,6 +483,9 @@ class _DayByDay extends StatelessWidget {
         .where((l) => !l.category.isFixed)
         .fold<Poisha>(0, (t, l) => t + l.budget);
     final pace = variableBudget ~/ period.daysInMonth;
+    // Days so far only: the ones to come would pull the average down.
+    final average = days.take(today.day).fold<Poisha>(0, (t, d) => t + d) ~/ today.day;
+    final averageColor = pace > 0 && average > pace ? status.bad : scheme.onSurface;
     final top = math.max(days.fold<Poisha>(0, math.max), pace * 2);
     const height = 130.0;
 
@@ -493,19 +497,29 @@ class _DayByDay extends StatelessWidget {
           Row(
             children: [
               Expanded(child: Text('DAY BY DAY · NOT COUNTING FIXED BILLS', style: _label(status))),
-              if (pace > 0)
-                Text(
-                  'Dashed line: ${formatTaka(pace)} a day keeps you on budget',
-                  style: TextStyle(color: status.muted, fontSize: 13),
-                ),
             ],
           ),
+          if (pace > 0 || average > 0)
+            Wrap(
+              spacing: 20,
+              runSpacing: 4,
+              children: [
+                if (pace > 0) _LineKey('Budget: ${_perDay(pace)} a day', status.warn, dashed: true),
+                if (average > 0)
+                  _LineKey('You spend: ${_perDay(average)} a day on average', averageColor),
+              ],
+            ),
           SizedBox(
             height: height,
             child: CustomPaint(
-              foregroundPainter: top == 0 || pace == 0
+              foregroundPainter: top == 0
                   ? null
-                  : _PaceLine(y: height - height * pace / top, color: status.warn),
+                  : _DayLines([
+                      if (pace > 0)
+                        (y: height - height * pace / top, color: status.warn, dashed: true),
+                      if (average > 0)
+                        (y: height - height * average / top, color: averageColor, dashed: false),
+                    ]),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 spacing: 4,
@@ -553,24 +567,57 @@ class _DayByDay extends StatelessWidget {
   }
 }
 
-class _PaceLine extends CustomPainter {
-  _PaceLine({required this.y, required this.color});
+/// Whole taka: an average with paisa reads as more exact than it is.
+String _perDay(Poisha v) => formatTaka((v / poishaPerTaka).round() * poishaPerTaka);
 
-  final double y;
-  final Color color;
+typedef _DayLine = ({double y, Color color, bool dashed});
+
+/// Level lines across the day bars, dashed or solid.
+class _DayLines extends CustomPainter {
+  _DayLines(this.lines);
+
+  final List<_DayLine> lines;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 1.5;
-    for (double x = 0; x < size.width; x += 9) {
-      canvas.drawLine(Offset(x, y), Offset(math.min(x + 5, size.width), y), paint);
+    for (final l in lines) {
+      final paint = Paint()
+        ..color = l.color
+        ..strokeWidth = l.dashed ? 1.5 : 2;
+      if (!l.dashed) {
+        canvas.drawLine(Offset(0, l.y), Offset(size.width, l.y), paint);
+        continue;
+      }
+      for (double x = 0; x < size.width; x += 9) {
+        canvas.drawLine(Offset(x, l.y), Offset(math.min(x + 5, size.width), l.y), paint);
+      }
     }
   }
 
   @override
-  bool shouldRepaint(_PaceLine old) => old.y != y || old.color != color;
+  bool shouldRepaint(_DayLines old) => !listEquals(old.lines, lines);
+}
+
+/// What a line on the day bars means: a short sample of it and its words.
+class _LineKey extends StatelessWidget {
+  const _LineKey(this.text, this.color, {this.dashed = false});
+
+  final String text;
+  final Color color;
+  final bool dashed;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 6,
+    children: [
+      CustomPaint(
+        size: const Size(23, 10),
+        painter: _DayLines([(y: 5, color: color, dashed: dashed)]),
+      ),
+      Text(text, style: TextStyle(color: StatusColors.of(context).muted, fontSize: 13)),
+    ],
+  );
 }
 
 /// This month's budgets with what is left; over-budget ones stand out with

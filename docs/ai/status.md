@@ -1,6 +1,8 @@
 # Status (update when it changes)
 
-- Current version: **1.19.0** (schema 9). 1.19.0 (owner, 2027-01-01): Edit on a pot's page (name, goal
+- Current version: **1.19.1** (schema 9). 1.19.1: PC Home's Day by day chart has a second line, the
+  average spent a day so far. Proposed 2027-01-01, waiting for a go: merge entries when two devices
+  both changed, instead of choosing one copy. 1.19.0 (owner, 2027-01-01): Edit on a pot's page (name, goal
   target, archive, delete if never used). Discussed, not built: Reopen a closed month (December was
   reopened by hand in Supabase on 2027-01-01). 1.18.0 (owner, 2027-01-01): a new month's money and
   budgets wait until the month before is closed; Home, Spend and widgets stay on the finished month

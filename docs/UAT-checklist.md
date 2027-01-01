@@ -440,6 +440,12 @@ Phone and PC:
 - [ ] A pot never used: **Delete** → confirm → gone.
 - [ ] A pot in the Monthly plan can be neither archived nor deleted.
 
+## 46. New in 1.19.1: your average on the PC's day-by-day chart
+
+PC:
+- [ ] Home → Day by day: the dashed line is the budget a day; the solid line is what you spend a day on average (fixed bills left out): dark at or under the budget, red over it.
+- [ ] Check: the month's spending without fixed bills ÷ the days so far = the average shown.
+
 ## Issues
 
 | # | Section | What I did | Expected | What happened |
