@@ -117,6 +117,7 @@ void main() {
         to: IncomeTo.nextMonth,
       );
       await repo.deleteSetting(potsFilledKey(const Period(2026, 11)));
+      await repo.closeMonth(const Period(2026, 10));
       await repo.releaseHeldIncome(DateTime(2026, 11, 1));
     });
     final before = await tester.runAsync(() => Ledger.load(db));

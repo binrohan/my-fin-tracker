@@ -133,7 +133,12 @@ void main() {
     final fill = ledger.potsToFill(today)!;
     expect(fill.plan.total, taka(28000));
     expect(fill.from, (account: account('Bank'), fund: ledger.spendingFund.id));
-    expect(remindersFor(ledger, today).where((r) => r.kind == ReminderKind.fillPots), hasLength(1));
+    Iterable<Reminder> asks() =>
+        remindersFor(ledger, today).where((r) => r.kind == ReminderKind.fillPots);
+    expect(asks(), isEmpty, reason: 'October is not closed yet');
+    await repo.closeMonth(const Period(2026, 10));
+    await reload();
+    expect(asks(), hasLength(1));
 
     final savings = ledger.fundBalance(fund('Monthly Savings'));
     final spending = ledger.fundBalance(ledger.spendingFund.id);

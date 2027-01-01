@@ -23,7 +23,8 @@ class SpendScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final today = ref.watch(todayProvider);
+    // The last day of a finished month until it is closed.
+    final today = ref.watch(bookDayProvider);
     final period = Period.of(today);
     return LedgerBuilder(
       builder: (context, ledger) {
@@ -63,7 +64,9 @@ class SpendScreen extends ConsumerWidget {
           children: [
             ScreenHeader(
               'Expenses',
-              subtitle: period.label,
+              subtitle: period.contains(ref.watch(todayProvider))
+                  ? period.label
+                  : '${period.label} · over, not closed yet',
               trailing: OutlinedButton.icon(
                 onPressed: () => openScreen(context, const MonthlyPlanScreen(initialTab: 2)),
                 icon: const Icon(Icons.edit_outlined, size: 18),
@@ -419,6 +422,9 @@ Future<void> showPayBills(
   final bank = defaultAccount(ledger, AccountType.bank);
   Pot from = (account: bank.id, fund: ledger.spendingFund.id);
   final total = bills.fold<Poisha>(0, (t, b) => t + b.remaining);
+  // A bill of a finished month not closed yet is paid in that month.
+  final day = ref.read(bookDayProvider);
+  final when = day == ref.read(todayProvider) ? 'today' : 'on ${DateFormat.MMMd().format(day)}';
   final ok = await showModalBottomSheet<bool>(
     useRootNavigator: true,
     context: context,
@@ -440,7 +446,7 @@ Future<void> showPayBills(
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text('Pay ${formatTaka(total)} today'),
+            child: Text('Pay ${formatTaka(total)} $when'),
           ),
         ],
       ),
@@ -451,7 +457,7 @@ Future<void> showPayBills(
       .read(repositoryProvider)
       .payBills(
         [for (final b in bills) (categoryId: b.category.id, amount: b.remaining)],
-        ref.read(todayProvider),
+        day,
         from,
       );
   if (context.mounted) showSnack(context, '${bills.length} bills paid');

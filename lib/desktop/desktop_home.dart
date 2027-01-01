@@ -42,7 +42,9 @@ class DesktopHome extends ConsumerWidget {
     final status = StatusColors.of(context);
     return LedgerBuilder(
       builder: (context, ledger) {
-        final period = Period.of(today);
+        // A finished month stays here until it is closed.
+        final period = ledger.openMonth(today);
+        final day = ledger.bookDay(today);
         final toClose = ledger.monthToClose(today);
         final header = Row(
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -56,7 +58,9 @@ class DesktopHome extends ConsumerWidget {
                     style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700),
                   ),
                   Text(
-                    'Day ${today.day} of ${period.daysInMonth}',
+                    period.contains(today)
+                        ? 'Day ${today.day} of ${period.daysInMonth}'
+                        : 'Over, not closed yet',
                     style: TextStyle(color: status.muted),
                   ),
                 ],
@@ -100,16 +104,16 @@ class DesktopHome extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 18,
           children: [
-            if (toClose != null) _CloseMonth(period: toClose),
+            if (toClose != null) _CloseMonth(ledger: ledger, period: toClose),
             _KeyFigures(ledger: ledger, today: today),
-            _MoneyFor(ledger: ledger, today: today),
-            _DayByDay(ledger: ledger, today: today),
+            _MoneyFor(ledger: ledger, today: day),
+            _DayByDay(ledger: ledger, today: day, ended: toClose != null),
             LayoutBuilder(
               builder: (context, c) {
                 final cols = [
                   _ThisMonth(ledger: ledger, period: period),
-                  _FloatingAndNext(ledger: ledger, today: today),
-                  _BillsAndLoans(ledger: ledger, today: today),
+                  _FloatingAndNext(ledger: ledger, today: day),
+                  _BillsAndLoans(ledger: ledger, today: day),
                 ];
                 if (c.maxWidth < 760) return Column(spacing: 16, children: cols);
                 return Row(
@@ -167,8 +171,9 @@ TextStyle _label(StatusColors status, {Color? color}) => TextStyle(
 );
 
 class _CloseMonth extends StatelessWidget {
-  const _CloseMonth({required this.period});
+  const _CloseMonth({required this.ledger, required this.period});
 
+  final Ledger ledger;
   final Period period;
 
   @override
@@ -181,8 +186,7 @@ class _CloseMonth extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              '${period.label} is over: check the bank balance and decide what happens to the '
-              'leftover.',
+              '${period.label} is over. ${closeMonthHint(ledger, period)}',
               style: TextStyle(color: status.warn, fontWeight: FontWeight.w600),
             ),
           ),
@@ -207,7 +211,7 @@ class _KeyFigures extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final status = StatusColors.of(context);
     final f = FreeToSpend.of(ledger, today);
-    final s = ledger.summary(Period.of(today));
+    final s = ledger.summary(f.summary.period);
     final lines = ledger.categoryLines(s.period, CategoryKind.expense);
     final spent = lines.fold<Poisha>(0, (t, l) => t + l.actual);
     final share = s.budget == 0 ? 0.0 : spent / s.budget;
@@ -245,7 +249,10 @@ class _KeyFigures extends StatelessWidget {
                 Text(
                   [
                     if (f.perDay case final perDay?) '≈ ${formatTaka(perDay)} a day',
-                    '${f.daysLeft} ${f.daysLeft == 1 ? 'day' : 'days'} left',
+                    if (f.daysLeft == 0)
+                      '${s.period.label.split(' ').first} is over'
+                    else
+                      '${f.daysLeft} ${f.daysLeft == 1 ? 'day' : 'days'} left',
                   ].join(' · '),
                   style: TextStyle(color: on.withValues(alpha: .9), fontSize: 13),
                 ),
@@ -451,10 +458,13 @@ class _Legend extends StatelessWidget {
 /// Spending per day this month (fixed bills left out), against the pace
 /// that keeps you on budget.
 class _DayByDay extends StatelessWidget {
-  const _DayByDay({required this.ledger, required this.today});
+  const _DayByDay({required this.ledger, required this.today, required this.ended});
 
   final Ledger ledger;
+
+  /// Today, or the last day when the month is over ([ended]) but not closed.
   final DateTime today;
+  final bool ended;
 
   @override
   Widget build(BuildContext context) {
@@ -531,7 +541,7 @@ class _DayByDay extends StatelessWidget {
               children: [
                 Text('1 ${DateFormat.MMM().format(today)}'),
                 Text(
-                  'Today, ${today.day} ${DateFormat.MMM().format(today)}: ${formatTaka(days[today.day - 1])}',
+                  '${ended ? '' : 'Today, '}${today.day} ${DateFormat.MMM().format(today)}: ${formatTaka(days[today.day - 1])}',
                 ),
                 Text('${period.daysInMonth} ${DateFormat.MMM().format(today)}'),
               ],

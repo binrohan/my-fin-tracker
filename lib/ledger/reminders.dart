@@ -54,7 +54,9 @@ List<Reminder> remindersFor(Ledger ledger, DateTime today, {int billDays = 3}) {
     );
   }
 
-  if (ledger.potsToFill(day) case final fill?) {
+  // A new month's pots wait until the month before is closed.
+  final waiting = ledger.monthToClose(day) != null;
+  if (waiting ? null : ledger.potsToFill(day) case final fill?) {
     final count = fill.plan.items.length;
     list.add(
       Reminder(

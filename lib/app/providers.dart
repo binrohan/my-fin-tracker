@@ -21,10 +21,22 @@ final repositoryProvider = Provider<LedgerRepository>(
 );
 
 /// The whole ledger, recalculated after every change. Screens watch this,
-/// so every figure updates the moment an entry is added.
-final ledgerProvider = StreamProvider<Ledger>((ref) => Ledger.watch(ref.watch(databaseProvider)));
+/// so every figure updates the moment an entry is added. A new month's
+/// income shows as held until the month before is closed.
+final ledgerProvider = StreamProvider<Ledger>(
+  (ref) =>
+      Ledger.watch(ref.watch(databaseProvider))
+          .map((ledger) => ledger.untilClosed(ref.read(todayProvider))),
+);
 
 final todayProvider = Provider<DateTime>((ref) => dateOnly(DateTime.now()));
+
+/// The day money work in the open month is dated: today, or the last day of
+/// a finished month that is not closed yet (`Ledger.bookDay`).
+final bookDayProvider = Provider<DateTime>((ref) {
+  final today = ref.watch(todayProvider);
+  return ref.watch(ledgerProvider).value?.bookDay(today) ?? today;
+});
 
 final setupRepositoryProvider = Provider<SetupRepository>(
   (ref) => SetupRepository(ref.watch(databaseProvider)),

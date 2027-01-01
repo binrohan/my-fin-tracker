@@ -494,6 +494,58 @@ class Ledger {
     return null;
   }
 
+  /// The month being run: a finished month stays it until it is closed, so
+  /// the new month's money and budgets wait for that. Otherwise [today]'s.
+  Period openMonth(DateTime today) => monthToClose(today) ?? Period.of(today);
+
+  /// The day to work on in [openMonth]: today, or the last day of a finished
+  /// month that is not closed yet.
+  DateTime bookDay(DateTime today) {
+    final month = openMonth(today);
+    return month.contains(today) ? dateOnly(today) : month.end.subtract(const Duration(days: 1));
+  }
+
+  /// The same ledger without income released into a month that has not begun
+  /// because the one before is not closed (versions before 1.18.0 released
+  /// it on the 1st): it shows as still held. Nothing is saved.
+  Ledger untilClosed(DateTime today) {
+    final waiting = monthToClose(today);
+    if (waiting == null) return this;
+    final early = {
+      for (final e in entries)
+        if (e.type == EntryType.release && !e.date.isBefore(waiting.end)) e.id,
+    };
+    if (early.isEmpty) return this;
+    return _copy(
+      entries: [
+        for (final e in entries)
+          if (!early.contains(e.id)) e,
+      ],
+      lines: [
+        for (final l in lines)
+          if (!early.contains(l.entryId)) l,
+      ],
+    );
+  }
+
+  Ledger _copy({List<Entry>? entries, List<PostingLine>? lines, List<BudgetMove>? budgetMoves}) =>
+      Ledger(
+        accounts: accounts.values.toList(),
+        funds: funds.values.toList(),
+        categories: categories.values.toList(),
+        loans: loans,
+        budgets: budgets,
+        entries: entries ?? this.entries,
+        lines: lines ?? this.lines,
+        settings: settings,
+        monthCloses: monthCloses,
+        investmentDetails: investmentDetails.values.toList(),
+        purchases: purchases,
+        budgetMoves: budgetMoves ?? this.budgetMoves,
+        trackers: trackers.values.toList(),
+        trackerAmounts: trackerAmounts,
+      );
+
   String setting(String key, String fallback) => settings[key] ?? fallback;
 
   // -------------------------------------------------------------- loans
@@ -1014,22 +1066,7 @@ class Ledger {
             ),
     ];
     if (extra.isEmpty) return this;
-    return Ledger(
-      accounts: accounts.values.toList(),
-      funds: funds.values.toList(),
-      categories: categories.values.toList(),
-      loans: loans,
-      budgets: budgets,
-      entries: entries,
-      lines: lines,
-      settings: settings,
-      monthCloses: monthCloses,
-      investmentDetails: investmentDetails.values.toList(),
-      purchases: purchases,
-      budgetMoves: [...budgetMoves, ...extra],
-      trackers: trackers.values.toList(),
-      trackerAmounts: trackerAmounts,
-    );
+    return _copy(budgetMoves: [...budgetMoves, ...extra]);
   }
 
   /// Giving [amount] back to where a slot's money came from, in the same

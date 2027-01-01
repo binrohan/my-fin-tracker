@@ -359,7 +359,7 @@ class _MonthlyPlanScreenState extends ConsumerState<MonthlyPlanScreen> {
                   title: const Text('For next month'),
                   subtitle: Text(
                     r.forNextMonth
-                        ? 'Held when it arrives; released into that month on the 1st'
+                        ? 'Held when it arrives; released into that month once the month before is closed'
                         : 'Spent in the month it arrives',
                   ),
                   value: r.forNextMonth,

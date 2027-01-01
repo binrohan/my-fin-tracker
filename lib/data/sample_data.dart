@@ -326,6 +326,9 @@ Future<void> loadSampleData(AppDatabase db) => db.transaction(() async {
     from: pot(cash, spending),
     note: 'Rickshaw',
   );
+
+  // September is closed (everything carried forward), so October is running.
+  await repo.closeMonth(const Period(2026, 9));
 });
 
 Future<void> _salaryAllocation(

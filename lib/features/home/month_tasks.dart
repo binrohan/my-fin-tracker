@@ -108,6 +108,17 @@ class _MatchBalanceSheetState extends ConsumerState<_MatchBalanceSheet> {
   }
 }
 
+/// Why to close [period] now, and what was already spent after it.
+String closeMonthHint(Ledger ledger, Period period) {
+  final next = period.next.label.split(' ').first;
+  final since = ledger.entries
+      .where((e) => e.type == EntryType.expense && !e.date.isBefore(period.end))
+      .fold<Poisha>(0, (t, e) => t + e.amount);
+  return 'Check the bank balance and decide what happens to the leftover. '
+      "$next's money and budgets start once it is closed."
+      '${since > 0 ? ' Already spent since: ${formatTaka(since)}, counted in the new month.' : ''}';
+}
+
 /// Close a finished month: optionally confirm the bank balance, then carry
 /// the leftover forward or move it to savings.
 Future<void> showCloseMonth(BuildContext context, Period period) => showModalBottomSheet(

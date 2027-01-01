@@ -50,6 +50,17 @@
 - Expense categories are edited only in Monthly plan → Expenses, income types in → Income
   (`showCategoryEditor`, lib/features/setup/category_editor.dart).
 
+## Open month (1.18.0)
+- A finished month runs until closed. `ledger.openMonth(today)` = `monthToClose(today)` (oldest
+  first) or today's month; `bookDay(today)` = today, or that month's last day. Home, Spend, slots,
+  widgets, Can I afford and `FreeToSpend` use them (`bookDayProvider` in widgets); Quick add's own
+  date, Entries, Reports, Plan, Save and Income stay on the calendar.
+- `_releaseIfDue` passes `bookDay(now)`, so release and "Fill pots on the 1st" run only after the
+  close (still dated the 1st). Callers of `releaseDue` / `splitHeldSalary` must do the same. The
+  Fill pots reminder waits too. The month snapshot is still taken on the calendar 1st.
+- `ledgerProvider` maps through `untilClosed(today)`: release entries dated after the open month
+  (made by < 1.18.0) are left out of the view, never deleted.
+
 ## Month snapshot (1.8.0)
 - Setting `month_snapshot_YYYY-MM` = JSON {plan (encoded AllocationPlan), budgets {id: poisha},
   categories {id: {parent, fixed, due, pot, archived}}} for every expense category but slots.

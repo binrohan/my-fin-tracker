@@ -1,6 +1,8 @@
 # Status (update when it changes)
 
-- Current version: **1.17.0** (schema 9). 1.17.0 (owner, 2026-12-30): desktop Save lists pots and goals
+- Current version: **1.18.0** (schema 9). 1.18.0 (owner, 2027-01-01): a new month's money and
+  budgets wait until the month before is closed; Home, Spend and widgets stay on the finished month
+  (replaces "released on the 1st without closing"). 1.17.0 (owner, 2026-12-30): desktop Save lists pots and goals
   in a table, sortable by any column (third click = own order; the sort is not saved). Phone
   unchanged. 1.16.0 (owner's PC feedback 2026-12-30): desktop Home shows
   Cash drawer and Where your money is under Floating (above Next month); desktop Spend's row menu

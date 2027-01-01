@@ -16,6 +16,8 @@
 - Screen tests: `tester.view.physicalSize = Size(1080, 2340)`, `devicePixelRatio = 1080/384`,
   override `ledgerProvider`, `todayProvider`, and `repositoryProvider` when the screen writes.
 - Pitfalls seen before:
+  - The sample closes September. A test whose "today" is in November or later stays on October
+    until it calls `closeMonth(const Period(2026, 10))` (see architecture.md, Open month).
   - `Label` upper-cases text → find `'NEEDS ATTENTION'`, not `'Needs attention'`.
   - `AmountRow` with `detail` is rich text → `find.textContaining(x, findRichText: true)`.
   - Screens with TextFields have several Scrollables → pass `scrollable: find.byType(Scrollable).first`.

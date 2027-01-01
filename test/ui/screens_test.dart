@@ -91,7 +91,7 @@ void main() {
         await pump(tester, const HomeScreen(), sample, brightness: brightness);
         expect(find.text('October 2026'), findsOneWidget);
         expect(find.text('Balanced'), findsOneWidget);
-        expect(find.text('September 2026 is over'), findsOneWidget);
+        expect(find.text('September 2026 is over'), findsNothing, reason: 'closed');
         expect(find.text('NEEDS ATTENTION'), findsOneWidget);
         expect(find.text('No backup yet'), findsOneWidget);
         // Bills are on their own card, not repeated under Needs attention.
@@ -328,7 +328,7 @@ void main() {
         expect(find.text('October 2026'), findsOneWidget);
         expect(find.text('In progress'), findsOneWidget);
         expect(find.text('September 2026'), findsOneWidget);
-        expect(find.text('Not closed yet'), findsOneWidget);
+        expect(find.text('Closed'), findsOneWidget);
         await tester.scrollUntilVisible(find.text('Everything'), 300);
         expect(find.text('2026'), findsWidgets);
       });

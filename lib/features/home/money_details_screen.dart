@@ -17,7 +17,7 @@ class MoneyDetailsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final today = ref.watch(todayProvider);
+    final today = ref.watch(bookDayProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('What your money is for')),
       body: LedgerBuilder(

@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import '../core/money.dart';
-import '../core/period.dart';
 import 'ledger.dart';
 
 /// Left to spend once the fixed bills still to pay and money kept in slots
@@ -17,7 +16,9 @@ class FreeToSpend {
   });
 
   factory FreeToSpend.of(Ledger ledger, DateTime today) {
-    final period = Period.of(today);
+    // A finished month stays until it is closed, with no days left in it.
+    final period = ledger.openMonth(today);
+    final running = period.contains(today);
     final unpaid = ledger.unpaidFixedBills(period);
     final slots = ledger.slotsIn(period);
 
@@ -46,7 +47,7 @@ class FreeToSpend {
       summary: ledger.summary(period),
       bills: unpaid.fold(0, (t, b) => t + b.remaining),
       slots: slots.fold(0, (t, s) => t + math.max(0, s.left)),
-      daysLeft: period.daysInMonth - today.day + 1,
+      daysLeft: running ? period.daysInMonth - today.day + 1 : 0,
       next: upcoming,
     );
   }
@@ -59,7 +60,8 @@ class FreeToSpend {
   /// Money still kept in this month's slots.
   final Poisha slots;
 
-  /// Days left in the month, today included.
+  /// Days left in the month, today included; 0 when it is over but not
+  /// closed yet.
   final int daysLeft;
 
   /// The nearest unpaid bill or dated slot (overdue ones only if nothing
@@ -72,7 +74,7 @@ class FreeToSpend {
   /// A day for the rest of the month, in whole taka; null when nothing is
   /// free.
   Poisha? get perDay =>
-      free <= 0 ? null : (free / daysLeft / poishaPerTaka).round() * poishaPerTaka;
+      free <= 0 || daysLeft <= 0 ? null : (free / daysLeft / poishaPerTaka).round() * poishaPerTaka;
 
   /// Share of this month's budget spent, 0–1 (0 without a budget).
   double get spentShare =>

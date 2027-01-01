@@ -134,6 +134,8 @@ class _AppIntegrationsState extends ConsumerState<AppIntegrations> with WidgetsB
       ref.read(cloudSyncProvider.notifier).paused();
     } else if (state == AppLifecycleState.resumed) {
       ref.read(cloudSyncProvider.notifier).resumed();
+      // Left open overnight: it is another day now.
+      if (ref.read(todayProvider) != dateOnly(DateTime.now())) ref.invalidate(todayProvider);
       final ledger = ref.read(ledgerProvider).value;
       if (ledger != null) _releaseIfDue(ledger);
       // New bank or bKash messages may have arrived.
@@ -247,11 +249,12 @@ class _AppIntegrationsState extends ConsumerState<AppIntegrations> with WidgetsB
     }
   }
 
-  /// On or after the 1st, income held for this month is released into
-  /// Spending (and the plan's split runs). Safe to call often: the
+  /// Once the month before is closed, income held for this month is released
+  /// into Spending, dated the 1st (and the plan's split runs). Safe to call often: the
   /// repository checks again inside its transaction.
   Future<void> _releaseIfDue(Ledger ledger) async {
-    final now = DateTime.now();
+    // Still in the finished month until it is closed.
+    final now = ledger.bookDay(DateTime.now());
     // A salary parked whole by an older version, not split yet, or one set
     // to fill its pots on the 1st, now that the 1st has come.
     final catchUp = [
@@ -314,7 +317,7 @@ class _AppIntegrationsState extends ConsumerState<AppIntegrations> with WidgetsB
   Future<void> _updateWidget(Ledger ledger, {required bool hideAmount}) async {
     try {
       final today = ref.read(todayProvider);
-      final s = ledger.summary(Period.of(today));
+      final s = ledger.summary(ledger.openMonth(today));
       final perDay = s.perDay(today);
       await HomeWidget.saveWidgetData<String>('title', 'Left to spend · ${s.period.shortLabel}');
       await HomeWidget.saveWidgetData<String>(
@@ -362,7 +365,9 @@ class _AppIntegrationsState extends ConsumerState<AppIntegrations> with WidgetsB
     final next = f.next;
     await HomeWidget.saveWidgetData<String>(
       'g_month',
-      '${p.label.split(' ').first} · day ${today.day} of ${p.daysInMonth}',
+      p.contains(today)
+          ? '${p.label.split(' ').first} · day ${today.day} of ${p.daysInMonth}'
+          : '${p.label.split(' ').first} · not closed yet',
     );
     await HomeWidget.saveWidgetData<String>('g_amount', free);
     await HomeWidget.saveWidgetData<String>(

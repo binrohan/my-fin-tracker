@@ -417,6 +417,20 @@ PC:
 - [ ] Click a row → the pot opens.
 - [ ] In a narrow window the table scrolls sideways.
 
+## 44. New in 1.18.0: the new month starts when the old one is closed
+
+Update every device first: an older version still releases the money on the 1st.
+
+Phone and PC, before closing December:
+- [ ] Home says **December 2026**, *Over, not closed yet*, with December's left to spend and no "a day" figure.
+- [ ] January's money shows as **Held for January**, not in This month (also if it had already moved in on 1 January).
+- [ ] Spend shows December's budgets. The phone's widgets say December.
+- [ ] Add an expense with + dated today: December's figures don't change; the Close card says how much was already spent since.
+Then **Close December 2026**:
+- [ ] Home changes to **January 2027** at once, with January's income, budgets and bills.
+- [ ] Entries has exactly one *Income for January 2027*, dated 1 January.
+- [ ] On 1 February: the same again, January stays until closed.
+
 ## Issues
 
 | # | Section | What I did | Expected | What happened |

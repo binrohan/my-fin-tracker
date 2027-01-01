@@ -52,10 +52,13 @@ class HomeScreen extends ConsumerWidget {
     final today = ref.watch(todayProvider);
     return LedgerBuilder(
       builder: (context, ledger) {
-        final period = Period.of(today);
+        // A finished month stays here until it is closed.
+        final period = ledger.openMonth(today);
         final header = ScreenHeader(
           period.label,
-          subtitle: 'Day ${today.day} of ${period.daysInMonth}',
+          subtitle: period.contains(today)
+              ? 'Day ${today.day} of ${period.daysInMonth}'
+              : 'Over, not closed yet',
           trailing: ledger.isBalanced
               ? const StatusChip('Balanced', tone: ChipTone.good, icon: Icons.check)
               : const StatusChip('Not balanced', tone: ChipTone.bad),
@@ -85,7 +88,7 @@ class HomeScreen extends ConsumerWidget {
             header,
             // Most important first: the month's number, then what needs
             // doing, then what happened, then the overview.
-            if (toClose != null) _CloseMonthBanner(period: toClose),
+            if (toClose != null) _CloseMonthBanner(ledger: ledger, period: toClose),
             _MainCard(ledger: ledger, summary: s, today: today, fold: fold),
             if (reminders.isNotEmpty || sms.isNotEmpty)
               _NeedsAttention(
@@ -185,7 +188,8 @@ class _MainCard extends ConsumerWidget {
     final spending = ledger.spendingFund.id;
     final cells = [
       for (final a in ledger.accountsOfType((t) => t.isLiquid))
-        if (ledger.cell(a.id, spending) != 0) (name: a.name, amount: ledger.cell(a.id, spending)),
+        if (ledger.cell(a.id, spending, before: period.end) case final amount when amount != 0)
+          (name: a.name, amount: amount),
     ];
 
     // A lighter panel inside the card, for the two figures side by side.
@@ -248,7 +252,10 @@ class _MainCard extends ConsumerWidget {
         Text(
           [
             if (f.perDay case final perDay?) '≈ ${formatTaka(perDay)} a day',
-            '${f.daysLeft} ${f.daysLeft == 1 ? 'day' : 'days'} left',
+            if (f.daysLeft == 0)
+              '${period.label.split(' ').first} is over'
+            else
+              '${f.daysLeft} ${f.daysLeft == 1 ? 'day' : 'days'} left',
           ].join(' · '),
           style: TextStyle(color: soft),
         ),
@@ -419,20 +426,18 @@ class _MainCard extends ConsumerWidget {
   /// first. From Floating it can go to a pot.
   Future<void> _extraToFloating(BuildContext context, WidgetRef ref, Poisha extra) async {
     final repo = ref.read(repositoryProvider);
-    final today = ref.read(todayProvider);
+    final today = ref.read(bookDayProvider);
     final spending = ledger.spendingFund.id;
+    final end = Period.of(today).end;
+    Poisha cell(int account) => ledger.cell(account, spending, before: end);
     final floating = await repo.unplannedFund();
-    final accounts =
-        ledger
-            .accountsOfType((t) => t.isLiquid)
-            .where((a) => ledger.cell(a.id, spending) > 0)
-            .toList()
-          ..sort((a, b) => ledger.cell(b.id, spending).compareTo(ledger.cell(a.id, spending)));
+    final accounts = ledger.accountsOfType((t) => t.isLiquid).where((a) => cell(a.id) > 0).toList()
+      ..sort((a, b) => cell(b.id).compareTo(cell(a.id)));
     var left = extra;
     for (final a in accounts) {
       if (left <= 0) break;
-      final cell = ledger.cell(a.id, spending);
-      final part = cell < left ? cell : left;
+      final held = cell(a.id);
+      final part = held < left ? held : left;
       await repo.move(
         today,
         part,
@@ -458,7 +463,7 @@ class _BillsToPay extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final status = StatusColors.of(context);
-    final today = ref.watch(todayProvider);
+    final today = ref.watch(bookDayProvider);
     final bills = ledger.unpaidFixedBills(period);
     final total = bills.fold<Poisha>(0, (t, b) => t + b.remaining);
     return CollapsibleCard(
@@ -545,7 +550,7 @@ class _BillsToPay extends ConsumerWidget {
       prefill: QuickAddPrefill(
         mode: QuickAddMode.expense,
         amount: bill.remaining,
-        date: ref.read(todayProvider),
+        date: ref.read(bookDayProvider),
         categoryId: bill.category.id,
       ),
     );
@@ -675,8 +680,9 @@ class _WhatItsFor extends StatelessWidget {
 }
 
 class _CloseMonthBanner extends StatelessWidget {
-  const _CloseMonthBanner({required this.period});
+  const _CloseMonthBanner({required this.ledger, required this.period});
 
+  final Ledger ledger;
   final Period period;
 
   @override
@@ -689,10 +695,7 @@ class _CloseMonthBanner extends StatelessWidget {
           '${period.label} is over',
           style: TextStyle(fontWeight: FontWeight.w700, color: status.warn),
         ),
-        Text(
-          'Check the bank balance and decide what happens to the leftover.',
-          style: TextStyle(color: status.warn),
-        ),
+        Text(closeMonthHint(ledger, period), style: TextStyle(color: status.warn)),
         Align(
           alignment: Alignment.centerLeft,
           child: FilledButton.tonal(

@@ -87,7 +87,7 @@ class _SlotTile extends ConsumerWidget {
     final over = slot.left < 0;
     final day = slot.category.dueDay;
     Future<void> changeDay() async {
-      final picked = await _pickSpendDay(context, period, ref.read(todayProvider), day);
+      final picked = await _pickSpendDay(context, period, ref.read(bookDayProvider), day);
       if (picked != null) {
         await ref.read(repositoryProvider).setSlotDay(slot.category.id, picked.day);
       }
@@ -332,7 +332,7 @@ class _SlotSheetState extends ConsumerState<_SlotSheet> {
               final picked = await _pickSpendDay(
                 context,
                 widget.period,
-                ref.read(todayProvider),
+                ref.read(bookDayProvider),
                 _spendDay,
               );
               if (picked != null) setState(() => _spendDay = picked.day);
@@ -380,7 +380,7 @@ class _SlotSheetState extends ConsumerState<_SlotSheet> {
                     for (final r in _rows)
                       (category: r.category, amount: parseTaka(r.amount.text) ?? 0),
                   ];
-                  final today = ref.read(todayProvider);
+                  final today = ref.read(bookDayProvider);
                   if (isNew) {
                     await repo.createSlot(
                       widget.period,
@@ -505,7 +505,7 @@ class _GiveBackSheetState extends ConsumerState<_GiveBackSheet> {
                           for (final r in _rows)
                             (category: r.category, amount: parseTaka(r.amount.text) ?? 0),
                         ],
-                        date: ref.read(todayProvider),
+                        date: ref.read(bookDayProvider),
                       );
                   if (!context.mounted) return;
                   Navigator.pop(context);
@@ -638,7 +638,7 @@ class _MoveBudgetSheetState extends ConsumerState<_MoveBudgetSheet> {
                         from: _from!,
                         to: _to!,
                         amount: amount,
-                        date: ref.read(todayProvider),
+                        date: ref.read(bookDayProvider),
                       );
                   if (!context.mounted) return;
                   Navigator.pop(context, true);

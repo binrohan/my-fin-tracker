@@ -29,7 +29,7 @@ class _AffordScreenState extends ConsumerState<AffordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final today = ref.watch(todayProvider);
+    final today = ref.watch(bookDayProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Can I afford it?')),
       body: LedgerBuilder(

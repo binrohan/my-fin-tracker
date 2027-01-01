@@ -172,6 +172,8 @@ void main() {
 
   group('closing a month', () {
     test('September waits to be closed, and closing carries forward', () async {
+      await db.delete(db.monthCloses).go();
+      await reload();
       expect(ledger.monthToClose(today), sep);
       await repo.closeMonth(sep, confirmedBank: taka(74920));
       await reload();

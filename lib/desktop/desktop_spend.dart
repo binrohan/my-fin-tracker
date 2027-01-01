@@ -31,7 +31,9 @@ class DesktopSpend extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final today = ref.watch(todayProvider);
+    // The last day of a finished month until it is closed.
+    final today = ref.watch(bookDayProvider);
+    final ended = today != ref.watch(todayProvider);
     final status = StatusColors.of(context);
     final period = Period.of(today);
     return LedgerBuilder(
@@ -93,7 +95,9 @@ class DesktopSpend extends ConsumerWidget {
         return DeskPage(
           header: DeskHeader(
             title: 'Expenses',
-            subtitle: '${period.label} · day ${today.day} of ${period.daysInMonth}',
+            subtitle: ended
+                ? '${period.label} · over, not closed yet'
+                : '${period.label} · day ${today.day} of ${period.daysInMonth}',
             actions: [
               OutlinedButton.icon(
                 onPressed: () => showMoveBudgetSheet(context, period),
@@ -120,7 +124,7 @@ class DesktopSpend extends ConsumerWidget {
                 DeskStat(
                   label: 'Left in budgets',
                   value: formatTaka(s.budgetLeft),
-                  detail: s.perDay(today) == null
+                  detail: ended || s.perDay(today) == null
                       ? null
                       : 'Left to spend ≈ ${formatTaka(s.perDay(today)!)} a day',
                 ),
@@ -413,7 +417,8 @@ class _BudgetTable extends StatelessWidget {
     }
   }
 
-  /// Quick add on this category, dated today and paid from This month's
+  /// Quick add on this category, dated today (or the last
+  /// day of a month not closed yet) and paid from This month's
   /// money. Expenses go on sub-categories, so a section with some asks which;
   /// a bill starts on the amount still to pay.
   Future<void> _spend(BuildContext context, CategoryLine line) async {
